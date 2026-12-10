@@ -97,7 +97,19 @@ REQUIRED_SECTIONS = (
 # load-bearing assumptions phrased so a reader can negate them (negating one
 # produced the new idea in the first foreign-agent field test); "Open
 # questions" captures the precise questions the failure left behind.
-OPTIONAL_SECTIONS = ("tokens", "challengeable premises", "open questions", "premises")
+OPTIONAL_SECTIONS = ("tokens", "challengeable premises", "open questions", "premises",
+                     # v0.3 (2026-12-10): machine-checkable layer — structured
+                     # claims and a when/then trigger, so an AI can check and
+                     # apply the dossier without parsing prose. Optional and
+                     # additive; old dossiers validate unchanged.
+                     "machine-checkable claims", "trigger")
+
+# v0.3 claim line format:
+#   - [C1] (constraint) <statement> — status: verified — evidence: <pointer>
+_CLAIM_RE = re.compile(
+    r"^-\s*\[(C\d+)\]\s*\((constraint|premise|rule|fact)\)\s+(.+?)\s+—\s+status:\s*(verified|open|refuted)\s+—\s+evidence:\s*(.+?)\s*$"
+)
+_CLAIM_STATUSES = ("verified", "open", "refuted")
 
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
@@ -300,6 +312,59 @@ def validate_dossier(path: str | Path) -> list[str]:
                 f"section: '## {section}' still has the scaffold placeholder "
                 f"text — fill it in honestly (a template is not a dossier)"
             )
+
+    # v0.3: machine-checkable layer. If present, the claims and trigger
+    # must be in the strict line format — otherwise the AI cannot parse
+    # them, and the layer is worse than useless (it looks structured but
+    # is not). A dossier without these sections validates as before.
+    claims = sections.get("machine-checkable claims")
+    if claims is not None:
+        seen_ids: set[str] = set()
+        for lineno, line in enumerate(claims.splitlines(), start=1):
+            line = line.strip()
+            if not line:
+                continue
+            m = _CLAIM_RE.match(line)
+            if not m:
+                errors.append(
+                    f"section: '## Machine-checkable claims' line {lineno} "
+                    f"does not match the claim format "
+                    f"'- [C1] (kind) statement — status: <status> — evidence: <pointer>': {line!r}"
+                )
+                continue
+            claim_id, _kind, _stmt, status, evidence = m.groups()
+            if claim_id in seen_ids:
+                errors.append(
+                    f"section: '## Machine-checkable claims' duplicate claim id {claim_id!r}"
+                )
+            seen_ids.add(claim_id)
+            if status == "verified" and evidence.strip().lower() == "none":
+                errors.append(
+                    f"section: '## Machine-checkable claims' claim {claim_id} "
+                    f"is 'verified' but has evidence 'none' — a verified claim needs a source"
+                )
+        if not seen_ids:
+            errors.append(
+                "section: '## Machine-checkable claims' is present but has no claim lines"
+            )
+
+    trigger = sections.get("trigger")
+    if trigger is not None:
+        whens = [l for l in trigger.splitlines() if l.strip().lower().startswith("when:")]
+        thens = [l for l in trigger.splitlines() if l.strip().lower().startswith("then:")]
+        if not whens:
+            errors.append(
+                "section: '## Trigger' needs at least one 'when:' line"
+            )
+        if not thens:
+            errors.append(
+                "section: '## Trigger' needs at least one 'then:' line"
+            )
+        for l in whens + thens:
+            if not l.split(":", 1)[1].strip():
+                errors.append(
+                    f"section: '## Trigger' has an empty '{l.split(':', 1)[0].strip()}:' line"
+                )
 
     return errors
 

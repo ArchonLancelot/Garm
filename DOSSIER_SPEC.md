@@ -181,6 +181,13 @@ does everyone else's.
   (`χ` → `chi`, `x²` → `x2`) and query terms expand through a curated
   synonym map, so paraphrases match. Still lexical, no embeddings.
   `dossier_version` stays `"0.2"`.
+- v0.2.13: same format as v0.2.6, plus two optional sections —
+  `## Machine-checkable claims` and `## Trigger` (see "Required
+  sections" items 11–12). Garm is a tool for AI to use for a task, so a
+  dossier now carries a machine-checkable layer: structured claims an
+  agent can check and apply without parsing prose, and a when/then
+  trigger it can match and act on. Additive — old dossiers validate
+  untouched. `dossier_version` stays `"0.2"`.
 - v0.1 dossiers (no `failure_class`): still validate and index. `validate`
   prints a note that they're legacy. In `recall` they rank normally
   (signature weighting is derived, so it applies); they are simply skipped
@@ -225,6 +232,25 @@ Optional:
     (`garm premise kill`), this dossier becomes a *dead route*: `recall`
     skips it (listing it separately instead), so one closed big route closes
     a thousand small routes without running them.
+
+11. **Machine-checkable claims** — the dossier's claims as structured,
+    machine-readable lines, so an AI can check and apply them without
+    parsing prose. One claim per line:
+    `- [C1] (constraint) <statement> — status: verified — evidence: <pointer>`
+    Kind is one of `constraint` (a blocking condition), `premise` (a
+    load-bearing assumption), `rule` (a match/action rule), or `fact` (a
+    verified measurement). Status is `verified` (established by proof,
+    measurement, or independent check — needs a non-`none` evidence
+    pointer), `open` (stated but not yet established), or `refuted`
+    (disproven, kept so the agent does not re-derive it). Evidence points
+    to where the claim was established (a file, a pass, a measurement).
+    Claim ids (`C1`, `C2`, …) are unique within the dossier. `validate`
+    rejects a malformed claim line, a duplicate id, or a `verified` claim
+    with evidence `none`.
+12. **Trigger** — the structured match rule: one or more `when:` lines
+    (concrete, checkable conditions under which this dossier applies) and
+    a `then:` line (the concrete action to take instead). `validate`
+    requires at least one `when:` and one `then:`, each non-empty.
 
 Validation (`garm validate`) checks the table and list above, plus one
 honesty check: a *required* section whose content is still exactly the

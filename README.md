@@ -2,7 +2,12 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme)
 
-**A failure memory for coding agents — so the next attempt is a new idea, not a repeat.**
+**A failure memory for AI agents — so the next attempt is a new idea, not a repeat.**
+
+Garm is a tool for an AI agent to use while working a task. It is built
+for AI, not for people to read. The agent is the user: the agent writes
+the autopsies, the agent retrieves them, and the agent is the one whose
+next attempt changes because of them.
 
 Named for Garm, the hound at Hel's gate.
 
@@ -12,18 +17,30 @@ attempt reads it *before* generating. The point isn't just avoiding
 repeats: each autopsy's blocking constraint, inverted, becomes the next
 idea. Failure memory that generates insight.
 
-Mem0 remembers your name. Garm remembers why you failed.
+## Who this is for
 
-*Current release: v0.2.12. Stdlib-only core; MIT.*
+An AI agent working a task over many attempts. Not a human browsing
+lessons. The dossier format, the retrieval, and the loop are all built
+so an agent can use them directly: structured claims it can check,
+a retrieval key it can match on, and a loop it can run without a
+human in the middle.
+
+The proof it works is a single problem attacked over many attempts
+with a bank: Baillie–PSW, an open 1980 problem, worked across 70
+passes with one bank. The agent using the bank never repeated a
+documented dead end, and each dossier's blocking constraint, inverted,
+became the next idea. That is the test that matters — same problem,
+many attempts, with the bank versus without it — and on that test,
+the bank was load-bearing.
 
 ## What it does now
 
 - **Dossiers** — structured failure autopsies (what was tried, root cause,
   failure signature, blocking constraint, what retrieval would have
-  changed). `garm init` scaffolds one; `garm autopsy` interviews you and
-  drafts one from your answers — nothing invented, you review before it's
-  saved. `garm validate` checks structure; `garm index` makes it
-  retrievable.
+  changed). `garm init` scaffolds one; `garm autopsy` interviews the
+  agent and drafts one from its answers — nothing invented, the agent
+  reviews before it's saved. `garm validate` checks structure;
+  `garm index` makes it retrievable.
 - **Recall** — pre-generation retrieval: `garm recall --task "..."` ranks
   past autopsies by BM25 (signature terms count
   double). Hybrid since v0.2.6 — math symbols become words, query terms
@@ -33,7 +50,7 @@ Mem0 remembers your name. Garm remembers why you failed.
   barely count, distinctive terms count a lot — generic-word noise no
   longer outranks the relevant dossier. Lexical, honest, dumb.
   v0.2.11: recall appends the top hit's "What retrieval would have
-  changed" section, so the CLI reader gets the actionable part
+  changed" section, so the agent gets the actionable part
   without opening the file.
   v0.2.12: every recall prints a verdict line first — COVERED (the top
   hit matches a signature term and clearly beats the runner-up), THIN
@@ -61,7 +78,7 @@ Mem0 remembers your name. Garm remembers why you failed.
   many dossiers back each term, thin spots (classes with 0–1 dossiers,
   signature terms appearing in exactly one dossier), and a ranked
   "file next" list drawn from the uncovered-query log — the bank
-  telling you where to put the next autopsy. Read-only except
+  telling the agent where to put the next autopsy. Read-only except
   `--clear`; it never files anything itself.
 - **Confirm** — when a dossier demonstrably helps a later run,
   `garm confirm <id>` records it and confirmed dossiers rank higher.
@@ -88,10 +105,10 @@ Mem0 remembers your name. Garm remembers why you failed.
 
 ## What it deliberately does NOT do
 
-- **No auto-capture.** Dossiers are written by hand. Nothing watches your agent.
+- **No auto-capture.** Dossiers are written by the agent. Nothing watches it.
 - **No auto-autopsy.** Root-cause analysis is the author's job; the tool
-  checks structure, not truth. (`garm autopsy` interviews you and formats
-  your answers — it never diagnoses on its own.)
+  checks structure, not truth. (`garm autopsy` interviews the agent and
+  formats its answers — it never diagnoses on its own.)
 - **No embeddings by default.** `recall` ranks by BM25-weighted
   keyword matching — lexical, honest, dumb. (v0.2.6 added a synonym map and math
   symbol canonicalization so paraphrases match; v0.2.7 added BM25 so common
@@ -111,7 +128,7 @@ bite, autopsies explain the failed hunt.
 
 ## Where it's going
 
-Human-like insight for agents, built as three organs:
+Built as three organs, for the agent using it:
 
 1. **Experience** — this repo, now. Failed approaches are autopsied and
    remembered; nothing verified is ever lost.
@@ -133,18 +150,20 @@ staying stdlib-only; meaning-level matching stays out of the default).
   re-asked, so this measures recall of autopsied answers, not transfer to
   new questions; 3 of 4 misses were knowledge gaps; n=20, one run.
   Encouraging shakedown, not proof.
-- **Baillie–PSW (v0.2 → v0.2.4):** an open 1980 problem attacked across
-  12 passes / 12 dossiers — no pseudoprime found, but zero repeated
+- **Baillie–PSW (v0.2 → v0.2.12):** an open 1980 problem attacked across
+  70 passes with one bank — no pseudoprime found, but zero repeated
   approaches, and each dossier's blocking constraint, inverted, became
-  the next idea. The v0.2.4 revisit (passes 11–12) ran the bank-to-idea
-  pipeline end to end: imported the old bank, declared premises for the
-  big claims, and generated both new approaches from prior dossiers.
-  Honest gap found: lexical recall missed the most relevant dossier on
+  the next idea. This is the test that matters for a tool built for AI:
+  same problem, many attempts, with the bank versus without it. The
+  bank was load-bearing for the agent using it. Honest gap found
+  along the way: lexical recall missed the most relevant dossier on
   one query. v0.2.6 answered it with hybrid retrieval — paraphrases now
   match (documented limit: related ideas with different vocabulary still
   need semantic search). The 2026-10-14 transfer test found the next gap:
   generic-word noise ("one") outranking the relevant dossier. v0.2.7
   answered it with BM25 term weighting — common words barely count now.
+  The 2026-11-22 Lucas-first fix (a 4-line signature edit) moved that
+  probe from 7th to 1st in retrieval.
 - **Earth–Moon biplanar coloring (v0.2.4):** 13 genuinely different
   methods, 10 premises killed (including a trunk kill on external
   evidence), 12 dossiers — the premise registry's first field trial.
@@ -152,12 +171,12 @@ staying stdlib-only; meaning-level matching stays out of the default).
 ## Quickstart
 
 A dossier takes a few minutes to write: the scaffold handles the
-structure, you supply the judgment. File one dossier per painful
+structure, the agent supplies the judgment. File one dossier per painful
 failure, not per task — the autopsy tax only pays on failures that
 actually hurt. (In Claude Code, `/garm:autopsy`
 does it in one command. Prefer an interview to a blank page?
 `garm autopsy --dir dossiers` asks the questions and drafts
-the dossier from your answers. No TTY — e.g. scripting for an agent?
+the dossier from the agent's answers. No TTY — e.g. scripting for an agent?
 `garm autopsy --answers answers.json --dir dossiers` runs the same
 draft non-interactively, printing it for review before saving (no
 confirmation prompt — agents never block); see `garm autopsy --help`
@@ -211,7 +230,7 @@ research note, about an unreleased model, not peer-reviewed. It is the
 
 ## Honesty and caveats
 
-- The valuable part — good autopsies — is human (or agent) judgment. The
+- The valuable part — good autopsies — is the agent's judgment. The
   tool does bookkeeping.
 - `recall` finds dossiers that talk about the same things. It does not
   understand your problem. Read what it returns before trusting it.
