@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "garm"
-version = "0.2.13"
+version = "0.2.14"
 description = "A failure memory for AI agents"
 readme = "README.md"
 license = { text = "MIT" }

@@ -535,12 +535,34 @@ def cmd_recall(args: argparse.Namespace) -> int:
         changed = top_sections.get(
             "what retrieval would have changed", "").strip()
     except (ValueError, OSError):
+        top_sections = {}
         changed = ""
     if changed:
         print()
         print(f"--- What retrieval would have changed "
               f"(top hit: {top_entry['id']}) ---")
         print(changed)
+    # v0.2.14: append the top hit's machine-checkable layer — the claims
+    # and trigger, so the agent gets the checkable part without opening
+    # the file. Same --- header format as the actionable section, so the
+    # hook ignores these lines too. Absent or guidance-only sections
+    # print nothing.
+    layer = D.machine_layer(top_sections)
+    if layer["claims"]:
+        print()
+        print(f"--- Machine-checkable claims "
+              f"(top hit: {top_entry['id']}) ---")
+        for c in layer["claims"]:
+            print(f"- [{c['id']}] ({c['kind']}) {c['statement']} "
+                  f"— status: {c['status']} — evidence: {c['evidence']}")
+    trig = layer["trigger"]
+    if trig["when"] or trig["then"]:
+        print()
+        print(f"--- Trigger (top hit: {top_entry['id']}) ---")
+        for w in trig["when"]:
+            print(f"when: {w}")
+        for t in trig["then"]:
+            print(f"then: {t}")
     return 0
 
 

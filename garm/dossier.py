@@ -111,6 +111,53 @@ _CLAIM_RE = re.compile(
 )
 _CLAIM_STATUSES = ("verified", "open", "refuted")
 
+
+def machine_layer(sections: dict[str, str]) -> dict:
+    """Return the machine-checkable layer for a dossier's sections.
+
+    ``{"claims": [...], "trigger": {"when": [...], "then": [...]}}``.
+    Claims are parsed dicts (id, kind, statement, status, evidence);
+    trigger is the when/then lists. A section that is absent, empty, or
+    still the scaffold's guidance text gives an empty list — the layer
+    is only what the author actually wrote. Lines that do not match the
+    claim format are skipped (validation rejects them in a real
+    dossier; the index stays lenient so a hand-edited file cannot break
+    ``index`` or ``recall``).
+    """
+    claims_text = (sections.get("machine-checkable claims") or "").strip()
+    claims: list[dict] = []
+    if claims_text and claims_text != _GUIDANCE_BY_TITLE.get(
+        "machine-checkable claims", ""
+    ):
+        for line in claims_text.splitlines():
+            m = _CLAIM_RE.match(line.strip())
+            if not m:
+                continue
+            cid, kind, stmt, status, evidence = m.groups()
+            claims.append({
+                "id": cid,
+                "kind": kind,
+                "statement": stmt.strip(),
+                "status": status,
+                "evidence": evidence.strip(),
+            })
+    trigger_text = (sections.get("trigger") or "").strip()
+    whens: list[str] = []
+    thens: list[str] = []
+    if trigger_text and trigger_text != _GUIDANCE_BY_TITLE.get("trigger", ""):
+        for line in trigger_text.splitlines():
+            stripped = line.strip()
+            low = stripped.lower()
+            if low.startswith("when:"):
+                val = stripped.split(":", 1)[1].strip()
+                if val:
+                    whens.append(val)
+            elif low.startswith("then:"):
+                val = stripped.split(":", 1)[1].strip()
+                if val:
+                    thens.append(val)
+    return {"claims": claims, "trigger": {"when": whens, "then": thens}}
+
 _ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 _STOPWORDS = frozenset(
@@ -546,6 +593,9 @@ def build_index_entry(dossier_path: Path, base_dir: Path,
     if registry is not None and premise_refs:
         dead_premises = P.dossier_dead_premises(registry, premise_refs,
                                                dossier_id=fm["id"])
+    # v0.2.14: the machine-checkable layer, parsed for consumers that
+    # build from the index (MCP recall) — the CLI reads it from the file.
+    layer = machine_layer(sections)
     return {
         "id": fm["id"],
         "version": fm.get("dossier_version", ""),
@@ -555,6 +605,8 @@ def build_index_entry(dossier_path: Path, base_dir: Path,
         "sig_keywords": sig_keywords,
         "body_keywords": body_keywords,
         "body": body_text[:4000],
+        "claims": layer["claims"],
+        "trigger": layer["trigger"],
         "failure_class": fm.get("failure_class") or None,
         "confirmed_fixes": _confirmed_fixes_of(fm),
         "confirmed_insights": _confirmed_insights_of(fm),

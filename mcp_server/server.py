@@ -136,6 +136,11 @@ def recall_impl(task: str, top: int = 3,
             "path": entry["path"],
             "premises": entry.get("premises", []),
             "premise_dead": bool(entry.get("premise_dead")),
+            # v0.2.14: the machine-checkable layer, parsed at index time
+            # (build_index_entry) — claims and trigger, so an MCP agent
+            # gets the checkable part without opening the file.
+            "claims": entry.get("claims", []),
+            "trigger": entry.get("trigger", {"when": [], "then": []}),
         })
     scored.sort(key=lambda s: (-s["score"],
                                -(s["confirmed_fixes"]

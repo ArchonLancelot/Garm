@@ -1,7 +1,41 @@
-# QA checklist — Garm v0.2.13 (working)
+# QA checklist — Garm v0.2.14 (working)
 
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
+
+## v0.2.14: recall surfaces the machine-checkable layer (2026-12-10)
+
+- [x] `garm recall` appends the top hit's `## Machine-checkable claims`
+      and `## Trigger` after the "What retrieval would have changed"
+      section, under `--- Machine-checkable claims (top hit: <id>) ---`
+      and `--- Trigger (top hit: <id>) ---`. Same `---` header format as
+      the v0.2.11 actionable section, so the hook ignores these lines.
+      A dossier without the layer prints nothing extra. Verified on the
+      gcd-filter prototype: all 6 claims + 2 whens + 1 then printed;
+      a dossier without the layer printed only the actionable section.
+- [x] `index.jsonl` carries the layer: `claims` as parsed objects (id,
+      kind, statement, status, evidence) and `trigger` as when/then
+      lists, via a shared `machine_layer()` helper in `garm/dossier.py`.
+      MCP `garm_recall` includes both fields in each ranked object.
+      Scaffold guidance text is never surfaced (parsed as empty).
+      `machine_layer` skips non-matching lines so a hand-edited file
+      cannot break `index` or `recall`.
+- [x] Hsin's own test: recall on the prototype returns the 6 claims and
+      the trigger directly — the agent gets the checkable part without
+      opening the file. The trigger matches a split-prime search and
+      the claims give the filter, the two dead primes, and the no-third-
+      prime rule, all verified with evidence pointers.
+- [x] `garm version` / `garm --version` both print `garm 0.2.14`
+      (version bumped in `garm/__init__.py` and `pyproject.toml`).
+      Version tests in `tests/test_v0211.py` updated to 0.2.14.
+- [x] Suites, all green: core 203/203 (skipped=3 on this machine —
+      fastembed absent), including 7 new `tests/test_v0214.py` tests
+      covering `machine_layer`, the index layer, and CLI recall
+      surfacing (with and without the layer). `DOSSIER_SPEC.md`
+      documents the recall surfacing. MCP server file compiles; the
+      `mcp` package is absent on this machine so its tests stay
+      skipped, as before.
+- [x] The release cut / tag is Armando's step, as with v0.2.11–v0.2.13.
 
 ## v0.2.13: AI-first reframe + machine-checkable dossier layer (2026-12-10)
 

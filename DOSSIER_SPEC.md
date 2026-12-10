@@ -357,6 +357,17 @@ The top hit's "What retrieval would have changed" section is appended
 to `recall` output, since v0.2.11, so the reader gets the actionable
 part without opening the file.
 
+(v0.2.14) The top hit's machine-checkable layer is appended the same
+way: its `## Machine-checkable claims` (each claim as one line, with
+kind, statement, status, and evidence) and its `## Trigger` (the
+`when:` conditions and the `then:` action), under `--- Machine-checkable
+claims (top hit: <id>) ---` and `--- Trigger (top hit: <id>) ---`. A
+dossier without the layer prints nothing extra. The same fields are
+carried in `index.jsonl` (`claims` as parsed objects, `trigger` as
+when/then lists) and in the MCP `garm_recall` response, so an MCP agent
+gets the checkable part without opening the file either. Scaffold
+guidance text is never surfaced as claims.
+
 This is still lexical, not semantic. It finds dossiers that *talk about the
 same things*, weighted toward the matchable parts and toward dossiers that
 have earned trust. It does not understand meaning.
