@@ -1,7 +1,53 @@
-# QA checklist — Garm v0.2.12 (working)
+# QA checklist — Garm v0.2.13 (working)
 
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
+
+## v0.2.13: AI-first reframe + machine-checkable dossier layer (2026-12-10)
+
+- [x] README reframed whole-page: Garm is a tool for an AI agent to use
+      for a task. The agent is the user, not people browsing lessons.
+      Human-facing marketing line removed; "Who this is for" section
+      added; Baillie-PSW (70 passes, one bank) framed as the test that
+      matters — same problem, many attempts, with the bank versus
+      without it. M8ven badge kept. Field-test numbers unchanged.
+- [x] Dossier format gains two optional sections — `## Machine-checkable
+      claims` (strict one-line format: `- [C1] (kind) statement —
+      status: verified|open|refuted — evidence: <pointer>`) and
+      `## Trigger` (one or more `when:` lines + a `then:` line) — so an
+      AI can check and apply a dossier without parsing prose. Additive:
+      old dossiers validate untouched, `dossier_version` stays `"0.2"`.
+      `DOSSIER_SPEC.md` documents them as v0.2.13, sections 11–12.
+- [x] `garm validate` enforces the new layer when present: malformed
+      claim line, duplicate claim id, `verified` claim with evidence
+      `none`, trigger missing `when:` or `then:`, empty `when:`/`then:`
+      — all rejected with clear errors. Prototype dossier
+      (`DOSSIER-V03-PROTOTYPE-gcd-filter.md`, 6 claims all verified +
+      trigger) validates OK; old dossier validates OK; bad claim and
+      bad trigger both rejected as expected. `garm init` scaffolds
+      both new sections with guidance text; a scaffold left as
+      guidance validates the same as before (optional sections are
+      exempt, and the new-layer check skips guidance text).
+- [x] Recall still retrieves the prototype dossier: `garm recall --task
+      "split prime dividing a BPSW pseudoprime gcd"` returns it COVERED
+      (12.08, margin 12.08, all query terms matched). Hsin's own test:
+      claims/trigger read out as structured data via `read_dossier`
+      without parsing prose, and applied directly to a split-prime
+      search scenario.
+- [x] `garm version` / `garm --version` both print `garm 0.2.13`
+      (version bumped in `garm/__init__.py` and `pyproject.toml`;
+      pyproject description now "A failure memory for AI agents").
+      Version tests in `tests/test_v0211.py` updated to 0.2.13.
+- [x] Suites, all green: core 196/196 (skipped=3 on this machine —
+      fastembed absent), including 10 new `tests/test_v0213.py` tests
+      covering the claims/trigger format, duplicate ids, verified
+      evidence, missing when:/then:, and CLI validation.
+- [x] PUSHED 2026-12-10 on Armando's go (release prep): commit
+      ac96a402 on main was the reframe + format (README +
+      DOSSIER_SPEC.md + garm/dossier.py, read-back verified
+      byte-identical); this release push adds the version bump, the
+      new tests, and the QA record. The release cut / tag is
+      Armando's step, as with v0.2.11 and v0.2.12.
 
 ## v0.2.12: coverage-gap batch (2026-11-10)
 
@@ -47,8 +93,11 @@ tag or public push. Check each box only after verifying, not before.
       Clean-checkout simulation (`python3 -S`, no site-packages):
       core 180 tests, 0 errors, exactly 3 skips (fastembed test + 2
       mcp tests). Semantic lane untouched (stays experimental).
-- [x] NOT PUSHED: local tree only; push waits for Armando's explicit
-      word after the green report.
+- [x] PUSHED 2026-11-25 on Armando's "If it's genuinely a useful
+      upgrade push it": commit d3aa155cf5527cd53d67258bcf19099f59491d25
+      on main (81 files, read-back verified — 9 key blob SHAs match
+      local). The release cut / tag is Armando's step, as with
+      v0.2.11.
 
 ## v0.2.12 addendum: signature-weight trial, measured and REJECTED (2026-11-25)
 
@@ -116,8 +165,11 @@ tag or public push. Check each box only after verifying, not before.
       The 3.0 constant is calibrated on the 10-query harness, not the
       56-query Nov 10 set (not stored as a fixture) — re-measure on a
       wider set before treating it as settled.
-- [x] NOT PUSHED: local tree only; push waits for Armando's explicit
-      word after the green report.
+- [x] PUSHED 2026-11-25 on Armando's "If it's genuinely a useful
+      upgrade push it": commit d3aa155cf5527cd53d67258bcf19099f59491d25
+      on main (81 files, read-back verified — 9 key blob SHAs match
+      local). The release cut / tag is Armando's step, as with
+      v0.2.11.
 
 ## v0.2.11: field-test fix batch (LMArena Agent Mode dogfood, 2026-10-28)
 
@@ -172,8 +224,8 @@ tag or public push. Check each box only after verifying, not before.
 - [x] Suites, all green: core 163/163 (skipped=1 on this machine —
       fastembed absent; mcp present so its tests run), hook 11/11,
       MCP 14/14. Semantic lane untouched (stays experimental).
-- [x] NOT PUSHED: local tree only; push waits for Armando's explicit
-      word after the green report.
+- [x] PUSHED by Armando himself 2026-11-10 as the v0.2.11 release cut
+      (tag 9316133f).
 
 ## v0.2.9: Tier 2 opt-in semantic lane
 

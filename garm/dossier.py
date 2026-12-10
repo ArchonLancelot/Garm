@@ -317,7 +317,14 @@ def validate_dossier(path: str | Path) -> list[str]:
     # must be in the strict line format — otherwise the AI cannot parse
     # them, and the layer is worse than useless (it looks structured but
     # is not). A dossier without these sections validates as before.
+    # A section left as the scaffold's guidance text is treated as absent
+    # (the template is not a dossier, but it must still validate as a
+    # scaffold — the agent deletes the section or fills it in).
     claims = sections.get("machine-checkable claims")
+    if claims is not None and claims.strip() == _GUIDANCE_BY_TITLE.get(
+        "machine-checkable claims", ""
+    ):
+        claims = None
     if claims is not None:
         seen_ids: set[str] = set()
         for lineno, line in enumerate(claims.splitlines(), start=1):
@@ -349,6 +356,10 @@ def validate_dossier(path: str | Path) -> list[str]:
             )
 
     trigger = sections.get("trigger")
+    if trigger is not None and trigger.strip() == _GUIDANCE_BY_TITLE.get(
+        "trigger", ""
+    ):
+        trigger = None
     if trigger is not None:
         whens = [l for l in trigger.splitlines() if l.strip().lower().startswith("when:")]
         thens = [l for l in trigger.splitlines() if l.strip().lower().startswith("then:")]
@@ -391,6 +402,13 @@ _SECTION_GUIDANCE = {
     "Tokens": "_Optional: estimated tokens spent repeating failed approaches, "
     "with a one-line method note._",
     "Confidence": "_How confident are you in this autopsy? What would change your mind?_",
+    "Machine-checkable claims": "_Optional: one claim per line, so an agent can check and apply "
+    "this dossier without parsing prose: '- [C1] (constraint|premise|rule|fact) "
+    "statement — status: verified|open|refuted — evidence: <pointer>'. "
+    "Delete this section if the dossier has no crisp, checkable claims._",
+    "Trigger": "_Optional: the structured match rule — one or more 'when:' lines "
+    "(concrete conditions under which this dossier applies) and a 'then:' "
+    "line (the concrete action to take instead). Delete if there is no crisp trigger._",
 }
 
 
@@ -452,6 +470,8 @@ def render_template(
         "Open questions",
         "Premises",
         "Tokens",
+        "Machine-checkable claims",
+        "Trigger",
         "Confidence",
     ):
         lines.append(f"## {title}")
