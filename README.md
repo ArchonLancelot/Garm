@@ -1,4 +1,4 @@
-# Garm — v0.2.14
+# Garm — v0.2.15
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme)
 
@@ -67,7 +67,7 @@ the bank was load-bearing.
   (measured on `tests/probe_calibration.py`).
   v0.2.9 adds an opt-in Tier 2 meaning lane (`--semantic`): embedding
   cosine similarity leading the ranking, for paraphrases that share no
-  words at all. Needs `pip install garm[semantic]` plus one
+  words at all. Needs the semantic extra (see Install) plus one
   `garm semantic warmup`; the default stays stdlib-only.
   Honest status (Oct 2026 field tests): the lane does not reliably
   outperform BM25 — it matches broad topical similarity and has ranked
@@ -99,9 +99,11 @@ the bank was load-bearing.
   runs `garm recall` before every prompt and injects matching autopsies.
   Silent on no-match, silent on error. `/garm:autopsy` scaffolds,
   validates, and files the dossier in one command.
+  Install: [plugins/garm/README.md](plugins/garm/README.md).
 - **MCP server** (`mcp_server/`) — 10 tools over stdio, so any MCP-capable
   agent can drive a dossier bank. Needs `pip install mcp`; the core
-  stays stdlib-only.
+  stays stdlib-only. Config block under Install below; full details in
+  [mcp_server/README.md](mcp_server/README.md).
 
 ## What it deliberately does NOT do
 
@@ -167,6 +169,67 @@ staying stdlib-only; meaning-level matching stays out of the default).
 - **Earth–Moon biplanar coloring (v0.2.4):** 13 genuinely different
   methods, 10 premises killed (including a trunk kill on external
   evidence), 12 dossiers — the premise registry's first field trial.
+
+## Install
+
+Garm is not on PyPI (the `garm` name there is an unrelated project).
+Install from this repo:
+
+```bash
+pip install git+https://github.com/ArchonLancelot/Garm
+garm version   # garm 0.2.15
+```
+
+Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
+nothing to build:
+
+```bash
+git clone https://github.com/ArchonLancelot/Garm
+cd Garm
+python3 -m garm version
+```
+
+The opt-in semantic lane needs one extra dependency:
+`pip install "garm[semantic] @ git+https://github.com/ArchonLancelot/Garm"`
+plus one `garm semantic warmup`. The default install stays stdlib-only.
+
+### Connect your AI (MCP)
+
+Any MCP-capable agent (Claude Desktop, Cursor, Windsurf, Codex CLI, …)
+can drive a dossier bank directly. From a clone of this repo:
+
+```bash
+pip install mcp
+```
+
+Then add the server to your client's MCP config
+(`claude_desktop_config.json`, `~/.cursor/mcp.json`, …):
+
+```json
+{
+  "mcpServers": {
+    "garm": {
+      "command": "python3",
+      "args": ["-m", "mcp_server", "--dir", "/path/to/dossiers"],
+      "cwd": "/path/to/Garm"
+    }
+  }
+}
+```
+
+Full details, including Codex CLI: [mcp_server/README.md](mcp_server/README.md).
+
+### Claude Code plugin
+
+The hook runs `garm recall` before every prompt and injects matching
+autopsies automatically — the agent never has to remember to ask.
+Try it for one session:
+
+```bash
+claude --plugin-dir /path/to/Garm/plugins/garm
+```
+
+Persistent install and configuration: [plugins/garm/README.md](plugins/garm/README.md).
 
 ## Quickstart
 
