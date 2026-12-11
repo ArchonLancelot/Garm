@@ -537,6 +537,66 @@ class McpLayerTest(unittest.TestCase):
                           sections["trigger"])
 
 
+class AnswersFlagsFillFrontmatterTest(unittest.TestCase):
+    """Regression (2026-12-11 fresh-eyes walkthrough): --task/--agent/
+    --class/--outcome flags must satisfy required frontmatter keys an
+    --answers file omits. Validation used to run inside the loader,
+    before the CLI merged the flags, so the natural agent invocation
+    errored with 'missing required answer key(s)'."""
+
+    def test_flags_supply_missing_frontmatter(self):
+        section_only = {k: v for k, v in BASE_ANSWERS.items()
+                        if k not in ("task", "agent", "failure_class",
+                                     "outcome")}
+        with tempfile.TemporaryDirectory() as tmp:
+            answers = write_json(tmp, section_only)
+            r = garm("autopsy", "--task", "Fix flaky checkout race",
+                     "--agent", "claude-code", "--class", "reasoning-error",
+                     "--outcome", "failed",
+                     "--answers", str(answers), "--dir", tmp, "--yes",
+                     cwd=tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("OK:", r.stdout)
+
+    def test_missing_frontmatter_without_flags_still_errors(self):
+        section_only = {k: v for k, v in BASE_ANSWERS.items()
+                        if k not in ("task", "agent", "failure_class",
+                                     "outcome")}
+        with tempfile.TemporaryDirectory() as tmp:
+            answers = write_json(tmp, section_only)
+            r = garm("autopsy", "--answers", str(answers),
+                     "--dir", tmp, "--yes", cwd=tmp)
+            self.assertEqual(r.returncode, 1)
+            self.assertIn("missing required answer key(s)", r.stderr)
+            self.assertIn("task", r.stderr)
+            self.assertEqual(list(Path(tmp).glob("*.md")), [])
+
+    def test_outcome_defaults_to_failed(self):
+        # Neither file nor flags give outcome: the interview default
+        # ("failed") applies instead of a missing-key error.
+        section_only = {k: v for k, v in BASE_ANSWERS.items()
+                        if k != "outcome"}
+        with tempfile.TemporaryDirectory() as tmp:
+            answers = write_json(tmp, section_only)
+            r = garm("autopsy", "--answers", str(answers),
+                     "--dir", tmp, "--yes", cwd=tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            draft = next(Path(tmp).glob("*.md"))
+            self.assertIn("outcome: failed",
+                          draft.read_text(encoding="utf-8"))
+
+    def test_flags_override_answers_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            answers = write_json(tmp, BASE_ANSWERS)
+            r = garm("autopsy", "--outcome", "recovered",
+                     "--answers", str(answers), "--dir", tmp, "--yes",
+                     cwd=tmp)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            draft = next(Path(tmp).glob("*.md"))
+            self.assertIn("outcome: recovered",
+                          draft.read_text(encoding="utf-8"))
+
+
 class HelpTest(unittest.TestCase):
     def test_help_lists_record_and_layer_keys(self):
         r = garm("autopsy", "--help", cwd=tempfile.gettempdir())

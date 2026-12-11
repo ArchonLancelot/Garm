@@ -664,15 +664,23 @@ def validate_raw_answers(raw: dict) -> dict:
 
 
 def load_answers_file(path: str | Path) -> dict:
-    """Read --answers JSON. Must be an object; values are strings or lists
-    of strings. Raises ValueError on any structural problem."""
+    """Read --answers JSON and return the raw answers dict.
+
+    Like ``load_record_file``, this does not validate the answers:
+    validation runs in ``run_autopsy``, after the CLI has merged any
+    --task/--agent/--class/--outcome flags into the dict, so flags can
+    supply frontmatter keys the file omits (and override on conflict).
+    Raises ValueError if the file is unreadable, not JSON, or not an
+    object."""
     try:
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
     except OSError as exc:
         raise ValueError(f"cannot read answers file: {exc}") from None
     except json.JSONDecodeError as exc:
         raise ValueError(f"answers file is not valid JSON: {exc}") from None
-    return validate_raw_answers(raw)
+    if not isinstance(raw, dict):
+        raise ValueError("answers must be an object of answer keys")
+    return raw
 
 
 def _bullets(lines: list[str]) -> str:
@@ -870,6 +878,12 @@ def run_autopsy(raw_answers: dict, base_dir: str | Path,
     a terminal, and stdout is protocol).
     """
     if not interactive:
+        # Outcome defaults to "failed" (the interview default, and what
+        # --outcome's help promises) so an --answers/--record file that
+        # omits it still files; task/agent/failure_class have no sane
+        # default and stay required.
+        if not raw_answers.get("outcome"):
+            raw_answers = {**raw_answers, "outcome": "failed"}
         try:
             raw_answers = validate_raw_answers(raw_answers)
         except ValueError as exc:
