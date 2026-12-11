@@ -11,7 +11,7 @@ Python SDK. The core stays stdlib-only.
 ## Install + connect (one command)
 
 ```bash
-pip install "garm-memory[mcp] @ git+https://github.com/ArchonLancelot/Garm"
+pip install "garm-memory[mcp]"
 garm connect claude-code    # or claude-desktop, cursor, codex
 ```
 

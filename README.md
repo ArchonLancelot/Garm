@@ -174,11 +174,10 @@ staying stdlib-only; meaning-level matching stays out of the default).
 
 ## Install
 
-Garm is not on PyPI (the `garm` name there is an unrelated project).
-Install from this repo:
+Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
-pip install git+https://github.com/ArchonLancelot/Garm
+pip install garm-memory
 garm version   # garm 0.2.16
 ```
 
@@ -192,7 +191,7 @@ python3 -m garm version
 ```
 
 The opt-in semantic lane needs one extra dependency:
-`pip install "garm-memory[semantic] @ git+https://github.com/ArchonLancelot/Garm"`
+`pip install "garm-memory[semantic]"`
 plus one `garm semantic warmup`. The default install stays stdlib-only.
 
 ### Connect your AI (MCP)
@@ -203,7 +202,7 @@ Garm wire itself into your tool's config — one command, config backed
 up first, nothing overwritten without `--force`:
 
 ```bash
-pip install "garm-memory[mcp] @ git+https://github.com/ArchonLancelot/Garm"
+pip install "garm-memory[mcp]"
 garm connect claude-code    # or claude-desktop, cursor, codex
 ```
 
