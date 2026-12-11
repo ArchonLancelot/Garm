@@ -291,7 +291,10 @@ def autopsy_impl(task: str, agent: str, failure_class: str,
     what_was_tried and premises): root_cause, failure_signature,
     blocking_constraint, what_was_tried, challengeable_premises,
     what_retrieval_would_have_changed, open_questions, tokens, premises,
-    confidence. Sections left out stay as guidance; a draft with empty
+    confidence, claims, trigger. ``claims`` is a list of claim dicts
+    (kind, statement, status, evidence, optional id) or strict-format
+    strings; ``trigger`` is a dict (when/then lists) or when:/then:
+    strings. Sections left out stay as guidance; a draft with empty
     required sections is still written but reported invalid with the
     sections named. Nothing is invented — answers go in verbatim.
     """
@@ -446,7 +449,9 @@ server.tool(
         "blocking_constraint, what_was_tried (string or list), "
         "challengeable_premises, what_retrieval_would_have_changed, "
         "open_questions, tokens, premises (string or list of premise "
-        "ids), confidence. Unanswered sections stay as guidance; a draft "
+        "ids), confidence, claims (list of claim dicts or strict-format "
+        "strings), trigger (dict with when/then lists, or when:/then: "
+        "strings). Unanswered sections stay as guidance; a draft "
         "with empty required sections is written but reported invalid "
         "with the missing sections named. Nothing is invented — answers "
         "go in verbatim."

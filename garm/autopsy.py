@@ -16,9 +16,22 @@ blank are stripped from the draft entirely, so the file only ever
 contains real content. The draft is printed for review before it is
 saved, and it is only indexed when it validates.
 
+v0.2.15: the machine-checkable layer is a first-class autopsy answer.
+``claims`` and ``trigger`` are answer keys like any other section: the
+interview asks for them (optional), ``--answers`` and ``--record``
+accept them, and the draft carries them as real sections — so a dossier
+filed through autopsy now has the same checkable layer as one written
+by hand. Claims are normalized to the strict ``- [C1] (kind) statement
+— status: <status> — evidence: <pointer>`` lines; a malformed claim is
+a hard input error (nothing is written). ``--record`` drafts from a
+run record instead of an interview: a JSON file describing what a run
+did (attempts with results) and what it found, so a runner can file a
+dossier mechanically without answering 14 questions.
+
 Three ways to drive it:
   interactive   answer the questions at the prompts (flags pre-answer)
   --answers     non-interactive: a JSON file mapping answer keys to text
+  --record      non-interactive: a JSON run record (see load_record_file)
   MCP           ``garm_autopsy`` takes the same answers as a dict
 
 Answer keys for --answers / MCP (values are strings, or lists of strings
@@ -26,18 +39,283 @@ for ``what_was_tried`` and ``premises``):
   task, agent, failure_class, outcome,
   what_was_tried, root_cause, failure_signature, blocking_constraint,
   challengeable_premises, what_retrieval_would_have_changed,
-  open_questions, tokens, premises, confidence
+  open_questions, tokens, premises, confidence,
+  claims, trigger
+
+``claims`` accepts: a list of dicts (``kind``, ``statement``, ``status``,
+``evidence``, optional ``id``), a list of strings in the strict claim
+format, or a multiline string in the strict format. The interview takes
+one claim per line as ``kind | statement | status | evidence`` and
+auto-numbers them C1, C2, ...
+``trigger`` accepts: a dict (``when`` and ``then`` lists), a list of
+``when:``/``then:`` strings, or a multiline string of ``when:``/``then:``
+lines. The interview takes one ``when:`` or ``then:`` line each.
+
+Run-record keys for --record (see load_record_file for the full spec):
+  task, agent, outcome, failure_class (required, as in answers),
+  attempts (required: list of {"what": ..., "result": ...} or strings),
+  plus any answer key above (root_cause, failure_signature,
+  blocking_constraint, what_retrieval_would_have_changed, confidence,
+  claims, trigger, challengeable_premises, open_questions, tokens,
+  premises). Attempts map to ``what_was_tried``; everything else maps
+  by key.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import sys
 from datetime import date
 from pathlib import Path
 
 from . import dossier as D
 from . import premise as PR
+
+# v0.2.15: the machine-checkable layer as autopsy answers. Kinds and
+# statuses mirror dossier.py's claim format; the normalizers below turn
+# every accepted input shape into the strict section text, and raise
+# ValueError on anything malformed — before anything is written.
+_CLAIM_KINDS = ("constraint", "premise", "rule", "fact")
+_CLAIM_ID_RE = re.compile(r"^C\d+$")
+
+
+def _validate_claim_dict(claim: dict) -> dict:
+    """Check one structured claim dict; return a clean copy.
+
+    Required: kind, statement, status, evidence. ``id`` is optional
+    (auto-numbered when absent). A verified claim needs a real evidence
+    pointer — 'none' is only for open/refuted claims.
+    """
+    if not isinstance(claim, dict):
+        raise ValueError(f"claim must be an object, got {claim!r}")
+    unknown = [k for k in claim if k not in
+               ("kind", "statement", "status", "evidence", "id")]
+    if unknown:
+        raise ValueError(
+            f"claim has unknown field(s): {', '.join(sorted(unknown))}; "
+            f"known fields: kind, statement, status, evidence, id")
+    kind = str(claim.get("kind", "")).strip()
+    if kind not in _CLAIM_KINDS:
+        raise ValueError(
+            f"claim kind {kind!r} must be one of {list(_CLAIM_KINDS)}")
+    statement = str(claim.get("statement", "")).strip()
+    if not statement:
+        raise ValueError("claim statement must not be empty")
+    status = str(claim.get("status", "")).strip()
+    if status not in D._CLAIM_STATUSES:
+        raise ValueError(
+            f"claim status {status!r} must be one of "
+            f"{list(D._CLAIM_STATUSES)}")
+    evidence = str(claim.get("evidence", "")).strip()
+    if not evidence:
+        raise ValueError("claim evidence must not be empty (use 'none' "
+                         "for an open/refuted claim with no source)")
+    if status == "verified" and evidence.lower() == "none":
+        raise ValueError(
+            "claim is 'verified' but has evidence 'none' — a verified "
+            "claim needs a source")
+    cid = claim.get("id")
+    if cid is not None:
+        cid = str(cid).strip()
+        if not _CLAIM_ID_RE.match(cid):
+            raise ValueError(
+                f"claim id {cid!r} must look like 'C1', 'C2', ...")
+    return {"id": cid, "kind": kind, "statement": statement,
+            "status": status, "evidence": evidence}
+
+
+def _parse_claim_line(line: str) -> dict:
+    """Parse one claim line into a dict.
+
+    Two forms: the strict dossier format
+    ``- [C1] (rule) statement — status: verified — evidence: pointer``
+    (the id is optional in input; auto-numbered when absent), and the
+    interview shorthand ``kind | statement | status | evidence``.
+    """
+    stripped = line.strip()
+    if not stripped:
+        raise ValueError("claim line must not be empty")
+    m = D._CLAIM_RE.match(stripped)
+    if m:
+        cid, kind, stmt, status, evidence = m.groups()
+        return _validate_claim_dict({
+            "id": cid, "kind": kind, "statement": stmt,
+            "status": status, "evidence": evidence})
+    parts = [p.strip() for p in stripped.split("|")]
+    if len(parts) == 4:
+        kind, statement, status, evidence = parts
+        return _validate_claim_dict({
+            "kind": kind, "statement": statement,
+            "status": status, "evidence": evidence})
+    raise ValueError(
+        f"claim line does not match either form — use the strict "
+        f"'- [C1] (kind) statement — status: <status> — evidence: "
+        f"<pointer>' or the shorthand 'kind | statement | status | "
+        f"evidence': {line!r}")
+
+
+def normalize_claims(value) -> str:
+    """Normalize any accepted claims input to strict claim-line text.
+
+    Accepts a list of dicts, a list of strict-format strings, or a
+    multiline string in the strict format. Claims without an explicit
+    id are auto-numbered C1, C2, ... in order; duplicate ids are an
+    error. Returns the section text (one strict line per claim).
+    """
+    if isinstance(value, str):
+        lines = [l for l in value.splitlines() if l.strip()]
+        parsed = [_parse_claim_line(l) for l in lines]
+    elif isinstance(value, list):
+        parsed = []
+        for item in value:
+            if isinstance(item, dict):
+                parsed.append(_validate_claim_dict(item))
+            elif isinstance(item, str):
+                parsed.append(_parse_claim_line(item))
+            else:
+                raise ValueError(
+                    f"claim must be an object or a string, got {item!r}")
+    else:
+        raise ValueError(
+            f"claims must be a list or a string, got {type(value).__name__}")
+    if not parsed:
+        raise ValueError("claims must not be empty (omit the key to "
+                         "skip the section)")
+    seen: set[str] = set()
+    next_n = 1
+    out: list[str] = []
+    for claim in parsed:
+        cid = claim["id"]
+        if cid is None:
+            while f"C{next_n}" in seen:
+                next_n += 1
+            cid = f"C{next_n}"
+            next_n += 1
+        if cid in seen:
+            raise ValueError(f"duplicate claim id {cid!r}")
+        seen.add(cid)
+        out.append(f"- [{cid}] ({claim['kind']}) {claim['statement']} "
+                   f"— status: {claim['status']} — evidence: "
+                   f"{claim['evidence']}")
+    return "\n".join(out)
+
+
+def normalize_trigger(value) -> str:
+    """Normalize any accepted trigger input to when:/then: line text.
+
+    Accepts a dict (``when`` and ``then`` lists), a list of ``when:`` /
+    ``then:`` strings, or a multiline string of ``when:`` / ``then:``
+    lines. At least one non-empty ``when:`` and one non-empty ``then:``
+    are required; anything else is an error.
+    """
+    if isinstance(value, dict):
+        unknown = [k for k in value if k not in ("when", "then")]
+        if unknown:
+            raise ValueError(
+                f"trigger has unknown field(s): {', '.join(sorted(unknown))}; "
+                f"known fields: when, then")
+        whens = value.get("when") or []
+        thens = value.get("then") or []
+        if not isinstance(whens, list) or not all(isinstance(w, str) for w in whens):
+            raise ValueError("trigger 'when' must be a list of strings")
+        if not isinstance(thens, list) or not all(isinstance(t, str) for t in thens):
+            raise ValueError("trigger 'then' must be a list of strings")
+        whens = [w.strip() for w in whens if w.strip()]
+        thens = [t.strip() for t in thens if t.strip()]
+    elif isinstance(value, (str, list)):
+        lines = (value.splitlines() if isinstance(value, str) else value)
+        whens, thens = [], []
+        for line in lines:
+            if not isinstance(line, str):
+                raise ValueError(
+                    f"trigger line must be a string, got {line!r}")
+            stripped = line.strip()
+            if not stripped:
+                continue
+            low = stripped.lower()
+            if low.startswith("when:"):
+                val = stripped.split(":", 1)[1].strip()
+                if val:
+                    whens.append(val)
+            elif low.startswith("then:"):
+                val = stripped.split(":", 1)[1].strip()
+                if val:
+                    thens.append(val)
+            else:
+                raise ValueError(
+                    f"trigger line must start with 'when:' or 'then:': "
+                    f"{line!r}")
+    else:
+        raise ValueError(
+            f"trigger must be a dict, list, or string, got "
+            f"{type(value).__name__}")
+    if not whens:
+        raise ValueError("trigger needs at least one 'when:' line")
+    if not thens:
+        raise ValueError("trigger needs at least one 'then:' line")
+    return "\n".join([f"when: {w}" for w in whens]
+                     + [f"then: {t}" for t in thens])
+
+
+def load_record_file(path: str | Path) -> dict:
+    """Read a run-record JSON file and convert it to autopsy answers.
+
+    A run record is a run log, not an answers file: it describes what a
+    run did and what it found, and the converter maps it onto the
+    autopsy answer keys. ``attempts`` is required (a record with no
+    attempts is not a run record); each attempt is an object with
+    ``what`` and an optional ``result``, or a plain string. Attempts
+    become ``what_was_tried`` bullets (``what — result`` when a result
+    is given). ``claims`` and ``trigger`` pass through to the
+    machine-checkable layer. Every other key maps by name onto an
+    answer key. Unknown keys are a hard error — a record with a typo'd
+    key should fail loudly, not silently drop content.
+
+    Returns the answers dict (ready for ``validate_raw_answers`` /
+    ``run_autopsy``). Structural problems in claims/trigger are caught
+    by the normalizers when the answers are validated.
+    """
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"cannot read record file: {exc}") from None
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"record file is not valid JSON: {exc}") from None
+    if not isinstance(raw, dict):
+        raise ValueError("record file must be a JSON object")
+    known = {q["key"] for q in QUESTIONS} | {"attempts"}
+    unknown = [k for k in raw if k not in known]
+    if unknown:
+        raise ValueError(
+            f"unknown record key(s): {', '.join(sorted(unknown))}; "
+            f"known keys: {', '.join(sorted(known))}")
+    attempts = raw.get("attempts")
+    if not isinstance(attempts, list) or not attempts:
+        raise ValueError(
+            "record needs a non-empty 'attempts' list (each attempt an "
+            "object with 'what' and optional 'result', or a string)")
+    tried: list[str] = []
+    for attempt in attempts:
+        if isinstance(attempt, str):
+            if attempt.strip():
+                tried.append(attempt.strip())
+        elif isinstance(attempt, dict):
+            what = str(attempt.get("what", "")).strip()
+            if not what:
+                raise ValueError(
+                    "record attempt object needs a non-empty 'what'")
+            result = str(attempt.get("result", "")).strip()
+            tried.append(f"{what} — {result}" if result else what)
+        else:
+            raise ValueError(
+                f"record attempt must be an object or a string, got "
+                f"{attempt!r}")
+    if not tried:
+        raise ValueError("record 'attempts' must not be empty")
+    answers = {k: v for k, v in raw.items() if k != "attempts"}
+    answers["what_was_tried"] = tried
+    return answers
 
 # Sections asked about, in dossier order. "key" is the --answers/MCP answer
 # key; "section" is the dossier section title it fills. Frontmatter fields
@@ -146,6 +424,30 @@ QUESTIONS: list[dict] = [
         "prompt": "How confident are you in this autopsy, and what would "
                   "change your mind?",
     },
+    {
+        "key": "claims",
+        "section": "Machine-checkable claims",
+        "kind": "claims",
+        "multiline": True,
+        "required": False,
+        "prompt": "Machine-checkable claims (optional) — one per line, "
+                  "'kind | statement | status | evidence', e.g. 'rule | "
+                  "Retry delays must grow with the attempt number | "
+                  "verified | hardq ratelimit.py'. Kinds: constraint, "
+                  "premise, rule, fact. Statuses: verified, open, "
+                  "refuted. (Enter to skip)",
+    },
+    {
+        "key": "trigger",
+        "section": "Trigger",
+        "kind": "trigger",
+        "multiline": True,
+        "required": False,
+        "prompt": "Trigger (optional) — one 'when:' line per condition "
+                  "and a 'then:' line for the action, e.g. 'when: you are "
+                  "adding retry logic' then 'then: use exponential "
+                  "backoff with jitter'. (Enter to skip)",
+    },
 ]
 
 # Answer keys that must be present and non-empty (frontmatter only — a
@@ -204,10 +506,56 @@ def _ask_choice(question: dict) -> str:
         print(f"  pick 1-{len(choices)} or one of: {', '.join(choices)}")
 
 
-def _ask_question(question: dict) -> str | list[str]:
+def _ask_claims(question: dict) -> list[dict]:
+    """Read claim lines (pipe shorthand), parsing each at input time.
+
+    A bad line prints the error and re-asks the whole block — the
+    interview validates claims when they are typed, so a draft never
+    reaches ``run_autopsy`` with a malformed claim. Blank input (just
+    Enter) skips the section.
+    """
+    while True:
+        lines = _read_multiline(question["prompt"])
+        if not lines:
+            return []
+        try:
+            return [_parse_claim_line(line) for line in lines]
+        except ValueError as exc:
+            print(f"  {exc}")
+
+
+def _ask_trigger(question: dict) -> dict:
+    """Read when:/then: lines, parsing them at input time.
+
+    A line that is neither prints the error and re-asks the whole
+    block. Blank input skips the section.
+    """
+    while True:
+        lines = _read_multiline(question["prompt"])
+        if not lines:
+            return {}
+        try:
+            text = normalize_trigger(lines)
+        except ValueError as exc:
+            print(f"  {exc}")
+            continue
+        whens, thens = [], []
+        for line in text.splitlines():
+            if line.startswith("when:"):
+                whens.append(line.split(":", 1)[1].strip())
+            else:
+                thens.append(line.split(":", 1)[1].strip())
+        return {"when": whens, "then": thens}
+
+
+def _ask_question(question: dict) -> str | list[str] | list[dict] | dict:
     """Ask one question; returns the answer (list for multiline)."""
     if question.get("kind") == "choice":
         return _ask_choice(question)
+    if question.get("kind") == "claims":
+        return _ask_claims(question)
+    if question.get("kind") == "trigger":
+        return _ask_trigger(question)
     if question.get("multiline"):
         return _read_multiline(question["prompt"])
     answer = _read_line(question["prompt"])
@@ -240,6 +588,13 @@ def validate_raw_answers(raw: dict) -> dict:
     Unknown keys, non-string values, missing required frontmatter, and bad
     failure_class/outcome values are all hard errors — a draft built from
     garbage answers is worse than no draft. Returns ``raw`` unchanged.
+
+    v0.2.15: ``claims`` may be a list of dicts (structured claims), a
+    list of strict-format strings, or a multiline string; ``trigger``
+    may be a dict (``when``/``then`` lists), a list of ``when:``/``then:``
+    strings, or a multiline string. Both are structurally validated
+    here, so a malformed claim or trigger is an input error before
+    anything is written.
     """
     if not isinstance(raw, dict):
         raise ValueError("answers must be an object of answer keys")
@@ -251,7 +606,36 @@ def validate_raw_answers(raw: dict) -> dict:
             f"known keys: {', '.join(sorted(known))}"
         )
     for key, value in raw.items():
-        if isinstance(value, list):
+        if key == "claims":
+            if isinstance(value, list):
+                for item in value:
+                    if isinstance(item, dict):
+                        _validate_claim_dict(item)
+                    elif not isinstance(item, str):
+                        raise ValueError(
+                            f"answer 'claims': list items must be objects "
+                            f"or strings, got {item!r}")
+                if value:
+                    normalize_claims(value)
+            elif isinstance(value, str):
+                if value.strip():
+                    normalize_claims(value)
+            else:
+                raise ValueError(
+                    "answer 'claims' must be a list or a string")
+        elif key == "trigger":
+            if isinstance(value, dict):
+                normalize_trigger(value)
+            elif isinstance(value, list):
+                if value:
+                    normalize_trigger(value)
+            elif isinstance(value, str):
+                if value.strip():
+                    normalize_trigger(value)
+            else:
+                raise ValueError(
+                    "answer 'trigger' must be a dict, list, or string")
+        elif isinstance(value, list):
             if not all(isinstance(v, str) for v in value):
                 raise ValueError(
                     f"answer {key!r}: list values must all be strings"
@@ -309,6 +693,25 @@ def normalize_answers(raw: dict) -> tuple[dict, dict]:
     for key, value in raw.items():
         question = by_key.get(key)
         if question is None:
+            continue
+        if key == "claims":
+            # v0.2.15: structured claims become strict claim lines.
+            # An empty list / blank string means "skip the section".
+            if isinstance(value, list) and not value:
+                continue
+            if isinstance(value, str) and not value.strip():
+                continue
+            sections["machine-checkable claims"] = normalize_claims(value)
+            continue
+        if key == "trigger":
+            # v0.2.15: structured trigger becomes when:/then: lines.
+            if isinstance(value, list) and not value:
+                continue
+            if isinstance(value, str) and not value.strip():
+                continue
+            if isinstance(value, dict) and not value:
+                continue
+            sections["trigger"] = normalize_trigger(value)
             continue
         if isinstance(value, list):
             items = [v.strip() for v in value if v.strip()]
@@ -473,7 +876,14 @@ def run_autopsy(raw_answers: dict, base_dir: str | Path,
             print(f"error: {exc}", file=sys.stderr)
             return 1
     base = Path(base_dir)
-    frontmatter, sections = normalize_answers(raw_answers)
+    try:
+        frontmatter, sections = normalize_answers(raw_answers)
+    except ValueError as exc:
+        # v0.2.15: the interactive path skips validate_raw_answers, and
+        # direct callers may too — a malformed claim/trigger is an input
+        # error, not a crash, and nothing has been written yet.
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
     for key in REQUIRED_FRONTMATTER_KEYS:
         if not frontmatter.get(key):
             print(f"error: no {key} given — aborting, nothing written",

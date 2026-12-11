@@ -450,8 +450,35 @@ runs the whole thing non-interactively (answer keys: `task`, `agent`,
 `failure_class`, `outcome`, `what_was_tried`, `root_cause`,
 `failure_signature`, `blocking_constraint`, `challengeable_premises`,
 `what_retrieval_would_have_changed`, `open_questions`, `tokens`,
-`premises`, `confidence`); `--yes` skips the save confirmation in
-interactive mode. The matching MCP tool is `garm_autopsy`.
+`premises`, `confidence`, `claims`, `trigger`); `--record <file.json>`
+runs non-interactively from a run record instead of an interview (see
+below); `--yes` skips the save confirmation in interactive mode. The
+matching MCP tool is `garm_autopsy`.
+
+(v0.2.15) The machine-checkable layer is a first-class autopsy answer.
+`claims` and `trigger` are answer keys like any other section: the
+interview asks for them (optional), `--answers` and `--record` accept
+them, and the draft carries them as real sections — so a dossier filed
+through autopsy has the same checkable layer as one written by hand.
+`claims` accepts a list of dicts (`kind`, `statement`, `status`,
+`evidence`, optional `id`), a list of strict-format strings, or a
+multiline string in the strict format; the interview takes one claim per
+line as `kind | statement | status | evidence` and auto-numbers them.
+`trigger` accepts a dict (`when` and `then` lists), a list of `when:` /
+`then:` strings, or a multiline string of `when:` / `then:` lines. A
+malformed claim or trigger is a hard input error — nothing is written.
+
+(v0.2.15) `--record` drafts from a run record: a JSON file describing
+what a run did and what it found, so a runner can file a dossier
+mechanically without answering the interview. Required keys: `task`,
+`agent`, `outcome`, `failure_class`, and `attempts` (a list of
+`{"what": ..., "result": ...}` objects or plain strings). Attempts map
+to `what_was_tried` (`what — result` when a result is given); every
+other key maps by name onto an answer key (`root_cause`,
+`failure_signature`, `blocking_constraint`,
+`what_retrieval_would_have_changed`, `confidence`, `claims`, `trigger`,
+`challengeable_premises`, `open_questions`, `tokens`, `premises`).
+Unknown keys are a hard error.
 
 Honesty rules, enforced by construction:
 

@@ -249,7 +249,7 @@ class AssistedDraftInteractiveTest(unittest.TestCase):
     # (choice), outcome (choice), what_was_tried (multiline), root_cause,
     # failure_signature, blocking_constraint, challengeable_premises,
     # what_retrieval_would_have_changed, open_questions, tokens, premises,
-    # confidence, then the save confirmation.
+    # confidence, claims (skip), trigger (skip), then the save confirmation.
     SCRIPT = [
         "Flaky checkout race",            # task
         "test-agent",                     # agent
@@ -267,6 +267,8 @@ class AssistedDraftInteractiveTest(unittest.TestCase):
         "",                               # tokens (skip)
         "",                               # premises (skip)
         "High.",                          # confidence
+        "",                               # claims (skip)
+        "",                               # trigger (skip)
     ]
 
     def test_interactive_save(self):
@@ -328,6 +330,8 @@ class AssistedDraftInteractiveTest(unittest.TestCase):
             "",                               # tokens (skip)
             "",                               # premises (skip)
             "High.",                          # confidence
+            "",                               # claims (skip)
+            "",                               # trigger (skip)
         ]
         with tempfile.TemporaryDirectory() as tmp:
             bank = Path(tmp) / "dossiers"
@@ -338,7 +342,7 @@ class AssistedDraftInteractiveTest(unittest.TestCase):
                 ns = argparse.Namespace(
                     task="Flaky checkout race", agent="test-agent",
                     failure_class="reasoning-error", outcome="failed",
-                    answers="", yes=True, dir=str(bank))
+                    answers="", record="", yes=True, dir=str(bank))
                 rc = CLI.cmd_autopsy(ns)
             self.assertEqual(rc, 0)
             self.assertEqual(len(list(bank.glob("*.md"))), 1)

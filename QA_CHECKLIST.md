@@ -1,7 +1,67 @@
-# QA checklist — Garm v0.2.14 (working)
+# QA checklist — Garm v0.2.15 (working)
 
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
+
+## v0.2.15: autopsy drafts the machine-checkable layer + --record mode (2026-12-11)
+
+- [x] `garm autopsy` now drafts `## Machine-checkable claims` and
+      `## Trigger` as first-class answers: `claims` and `trigger` are
+      answer keys in the interview (optional, asked after confidence),
+      in `--answers` JSON, in `--record` JSON, and in the `garm_autopsy`
+      MCP tool's answers dict. A dossier filed through autopsy now
+      carries the same checkable layer as one written by hand. Verified:
+      structured-dict claims become strict `- [C1] (kind) statement —
+      status: <status> — evidence: <pointer>` lines (auto-numbered,
+      explicit ids preserved); dict trigger becomes `when:`/`then:`
+      lines; the layer is indexed (`claims` objects + `trigger` lists
+      in `index.jsonl`) and recall surfaces it.
+- [x] `garm autopsy --record <file.json>` drafts from a run record
+      instead of an interview: `task`, `agent`, `outcome`,
+      `failure_class`, and a non-empty `attempts` list are required;
+      attempts are `{"what": ..., "result": ...}` objects or plain
+      strings and map to `## What was tried` bullets (`what — result`
+      when a result is given); every other key maps by name onto an
+      answer key. Unknown record keys, empty attempts, and an attempt
+      object without `what` are hard errors before anything is written.
+      `--answers` + `--record` together is an error. CLI flags override
+      the record on conflict, as with `--answers`.
+- [x] Malformed claims/trigger are hard input errors — nothing is
+      written: bad kind, bad status, verified claim with evidence
+      `none`, duplicate claim ids, malformed claim lines, trigger
+      missing `when:` or `then:`, trigger lines that are neither.
+      The interview re-asks a bad claims/trigger block at input time
+      instead of failing at save time.
+- [x] Autopsy without claims/trigger is unchanged: both sections are
+      stripped from the draft (they were already optional sections in
+      `render_template` + `_strip_unfilled_optionals`), and the draft
+      still validates. The two new interview questions are the only
+      change to the interactive flow; existing interactive tests were
+      updated with blank answers for them.
+- [x] End-to-end on real Baillie-PSW pass records (local only, in
+      `goals/faceless-online-business/files/garm-v0215-e2e/`): Pass 70
+      ((DK) k=5, d=2, D=-7) and Pass 42 (Lucas-by-design) records
+      drafted, validated, and indexed via `--record`; recall on the
+      matching tasks returns the right dossier on top (Pass 70:
+      COVERED 10.91, margin 9.18; Pass 42: COVERED 29.04, margin
+      28.86) with all 3 claims and the trigger printed.
+- [x] `garm version` / `garm --version` both print `garm 0.2.15`
+      (version bumped in `garm/__init__.py` and `pyproject.toml`).
+      Version tests in `tests/test_v0211.py` updated to 0.2.15.
+- [x] Suites, all green: core 227/227 (skipped=4 on this machine —
+      fastembed absent and the `mcp` package absent, so the MCP tests
+      stay skipped, as before), including 28 new `tests/test_v0215.py`
+      tests covering claims/trigger via --answers (dicts, strict
+      strings, multiline string, explicit ids), trigger forms,
+      validation rejections, --record flow and errors, interactive
+      claims/trigger (pipe format, re-ask, skip), normalize/load
+      helpers, MCP autopsy with claims, and help text.
+      `DOSSIER_SPEC.md` documents the layer answers and --record.
+      MCP server file compiles; its tests stay skipped (no `mcp`
+      package on this machine), as before.
+- [x] Nothing pushed. Local only — no snapshot push, no release notes
+      draft, no tag. The release cut / tag is Armando's step, as with
+      v0.2.11–v0.2.14.
 
 ## v0.2.14: recall surfaces the machine-checkable layer (2026-12-10)
 

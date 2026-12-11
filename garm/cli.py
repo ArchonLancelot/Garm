@@ -52,6 +52,20 @@ def cmd_autopsy(args: argparse.Namespace) -> int:
         "failure_class": args.failure_class or "",
         "outcome": args.outcome or "",
     }
+    if args.answers and args.record:
+        print("error: --answers and --record are two input modes — "
+              "use one", file=sys.stderr)
+        return 1
+    if args.record:
+        try:
+            raw = AU.load_record_file(args.record)
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
+        # CLI flags override the record on conflict.
+        raw = {**raw, **{k: v for k, v in prefill.items() if v}}
+        return AU.run_autopsy(raw, args.dir, interactive=False,
+                              show_draft=True)
     if args.answers:
         try:
             raw = AU.load_answers_file(args.answers)
@@ -816,11 +830,13 @@ def build_parser() -> argparse.ArgumentParser:
             "asks to confirm; --answers prints it without blocking on a "
             "prompt, so agents never hang), and indexed when "
             "valid. --answers runs non-interactively from a JSON file; "
+            "--record runs non-interactively from a JSON run record "
+            "(attempts with results, mapped onto the answers); "
             "answer keys: task, agent, failure_class, outcome, "
             "what_was_tried, root_cause, failure_signature, "
             "blocking_constraint, challengeable_premises, "
             "what_retrieval_would_have_changed, open_questions, tokens, "
-            "premises, confidence."
+            "premises, confidence, claims, trigger."
         ),
     )
     p_autopsy.add_argument("--task", default="",
@@ -836,6 +852,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_autopsy.add_argument("--answers", default="",
                            help="JSON file of answers for non-interactive "
                                 "drafting (keys listed in --help description)")
+    p_autopsy.add_argument("--record", default="",
+                           help="JSON run record for non-interactive "
+                                "drafting: task, agent, outcome, "
+                                "failure_class, attempts (list of "
+                                "{\"what\": ..., \"result\": ...} or "
+                                "strings), plus any answer key. Attempts "
+                                "map to what_was_tried; claims and trigger "
+                                "go to the machine-checkable layer.")
     p_autopsy.add_argument("--yes", action="store_true",
                            help="skip the save confirmation in "
                                 "interactive mode")

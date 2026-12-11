@@ -62,13 +62,13 @@ class VersionTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = garm("version", cwd=tmp)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "garm 0.2.14")
+            self.assertEqual(r.stdout.strip(), "garm 0.2.15")
 
     def test_version_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = garm("--version", cwd=tmp)
             self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertEqual(r.stdout.strip(), "garm 0.2.14")
+            self.assertEqual(r.stdout.strip(), "garm 0.2.15")
 
 
 class RecallThresholdTest(unittest.TestCase):
