@@ -1,7 +1,7 @@
 # Garm — v0.2.16
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
-[![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm)
 
 **A failure memory for AI agents — so the next attempt is a new idea, not a repeat.**
 
