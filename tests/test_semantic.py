@@ -209,7 +209,7 @@ class TestGuards(unittest.TestCase):
                 del sys.modules["fastembed"]
             else:
                 sys.modules["fastembed"] = old
-        self.assertIn("pip install garm[semantic]", str(cm.exception))
+        self.assertIn("pip install garm-memory[semantic]", str(cm.exception))
 
     def test_ensure_ready_blocks_unwarmed_model(self):
         idx = SEM.SemanticIndex("/tmp/definitely-not-a-bank")

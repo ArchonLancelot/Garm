@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import __version__ as _VERSION
 from . import autopsy as AU
+from . import connect as CN
 from . import dossier as D
 from . import premise as PR
 from . import retrieval as RU
@@ -264,6 +265,19 @@ def cmd_premise_list(args: argparse.Namespace) -> int:
 def cmd_version(args: argparse.Namespace) -> int:
     """Print the package version."""
     print(f"garm {_VERSION}")
+    return 0
+
+
+def cmd_connect(args: argparse.Namespace) -> int:
+    """Wire the Garm MCP server into an AI tool's config (v0.2.16)."""
+    try:
+        result = CN.connect(args.tool, bank_dir=args.dir,
+                            dry_run=args.dry_run, force=args.force)
+    except CN.ConnectError as exc:
+        print(f"garm connect: {exc}", file=sys.stderr)
+        return 1
+    for line in result.lines():
+        print(line)
     return 0
 
 
@@ -789,6 +803,29 @@ def build_parser() -> argparse.ArgumentParser:
     p_version = sub.add_parser("version", help="print the package version")
     p_version.set_defaults(func=cmd_version)
 
+    p_connect = sub.add_parser(
+        "connect",
+        help="wire the Garm MCP server into your AI tool (one command)",
+        description=(
+            "Merge a `garm` MCP server entry into the tool's config so "
+            "your AI can recall and autopsy without hand-edited JSON. "
+            "Needs the server installed: pip install \"garm-memory[mcp]\". "
+            "The config is backed up before writing; a different existing "
+            "`garm` entry is never overwritten without --force."
+        ),
+    )
+    p_connect.add_argument("tool", choices=CN.TOOLS,
+                           help="which AI tool to wire up")
+    p_connect.add_argument("--dir", default=None,
+                           help="dossier bank directory "
+                                "(default: ~/.garm/dossiers, created if "
+                                "missing)")
+    p_connect.add_argument("--dry-run", action="store_true",
+                           help="print the planned change, write nothing")
+    p_connect.add_argument("--force", action="store_true",
+                           help="replace a different existing `garm` entry")
+    p_connect.set_defaults(func=cmd_connect)
+
     p_init = sub.add_parser(
         "init",
         help="scaffold a new dossier from the template",
@@ -981,7 +1018,7 @@ def build_parser() -> argparse.ArgumentParser:
                           help="EXPERIMENTAL opt-in meaning lane (Tier 2): rank by "
                                "embedding cosine similarity (meaning) instead "
                                "of BM25 keywords. Needs the fastembed package "
-                               "(pip install garm[semantic]) and one "
+                               "(pip install garm-memory[semantic]) and one "
                                "`garm semantic warmup` run. Field tests show it "
                                "does not reliably beat BM25 and may surface "
                                "topically-similar but irrelevant dossiers.")
@@ -1149,7 +1186,7 @@ def build_parser() -> argparse.ArgumentParser:
             "ONLY command that downloads the model — `garm recall "
             "--semantic` never downloads mid-turn, it only reads the "
             "cache. Needs the fastembed package: "
-            "pip install garm[semantic]."
+            "pip install garm-memory[semantic]."
         ))
     p_warmup.set_defaults(func=cmd_semantic_warmup)
 

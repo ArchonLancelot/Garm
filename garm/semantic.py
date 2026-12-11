@@ -23,7 +23,7 @@ Design rules (the whole reason this ships as Tier 2, not v1):
     above the BM25 lane with ``[semantic]``.
 
 Dependency: ``fastembed`` (Qdrant, Apache-2.0, ONNX Runtime — no
-PyTorch, no GPU). Install with ``pip install garm[semantic]``.
+PyTorch, no GPU). Install with ``pip install garm-memory[semantic]``.
 """
 
 from __future__ import annotations
@@ -53,7 +53,7 @@ def _import_fastembed():
     except ImportError:
         raise SemanticError(
             "semantic retrieval needs the fastembed package, which is not "
-            "installed. Install it with: pip install garm[semantic] "
+            "installed. Install it with: pip install garm-memory[semantic] "
             "(or: pip install fastembed)"
         )
     return TextEmbedding

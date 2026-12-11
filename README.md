@@ -1,4 +1,4 @@
-# Garm — v0.2.15
+# Garm — v0.2.16
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme)
 
@@ -100,9 +100,10 @@ the bank was load-bearing.
   Silent on no-match, silent on error. `/garm:autopsy` scaffolds,
   validates, and files the dossier in one command.
   Install: [plugins/garm/README.md](plugins/garm/README.md).
-- **MCP server** (`mcp_server/`) — 10 tools over stdio, so any MCP-capable
-  agent can drive a dossier bank. Needs `pip install mcp`; the core
-  stays stdlib-only. Config block under Install below; full details in
+- **MCP server** — 10 tools over stdio, so any MCP-capable agent can
+  drive a dossier bank. Ships in the package (`garm-mcp`); wire it up
+  with `garm connect <tool>`. Needs the `mcp` extra; the core stays
+  stdlib-only. Details under Install below and in
   [mcp_server/README.md](mcp_server/README.md).
 
 ## What it deliberately does NOT do
@@ -177,7 +178,7 @@ Install from this repo:
 
 ```bash
 pip install git+https://github.com/ArchonLancelot/Garm
-garm version   # garm 0.2.15
+garm version   # garm 0.2.16
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
@@ -190,20 +191,28 @@ python3 -m garm version
 ```
 
 The opt-in semantic lane needs one extra dependency:
-`pip install "garm[semantic] @ git+https://github.com/ArchonLancelot/Garm"`
+`pip install "garm-memory[semantic] @ git+https://github.com/ArchonLancelot/Garm"`
 plus one `garm semantic warmup`. The default install stays stdlib-only.
 
 ### Connect your AI (MCP)
 
-Any MCP-capable agent (Claude Desktop, Cursor, Windsurf, Codex CLI, …)
-can drive a dossier bank directly. From a clone of this repo:
+Any MCP-capable agent (Claude Code, Claude Desktop, Cursor, Codex, …)
+can drive a dossier bank directly. Install with the MCP extra, then let
+Garm wire itself into your tool's config — one command, config backed
+up first, nothing overwritten without `--force`:
 
 ```bash
-pip install mcp
+pip install "garm-memory[mcp] @ git+https://github.com/ArchonLancelot/Garm"
+garm connect claude-code    # or claude-desktop, cursor, codex
 ```
 
-Then add the server to your client's MCP config
-(`claude_desktop_config.json`, `~/.cursor/mcp.json`, …):
+That points the tool at a bank in `~/.garm/dossiers` (override with
+`--dir`; preview with `--dry-run`). Restart the tool and the `garm_*`
+tools are live.
+
+Manual route, from a clone of this repo: `pip install mcp`, then add
+the server to your client's MCP config (`claude_desktop_config.json`,
+`~/.cursor/mcp.json`, …):
 
 ```json
 {

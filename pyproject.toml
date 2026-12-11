@@ -3,24 +3,29 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "garm"
-version = "0.2.15"
+# Distribution name is garm-memory (plain `garm` on PyPI is an unrelated
+# 3D-animation library). The import package and CLI stay `garm`.
+name = "garm-memory"
+version = "0.2.16"
 description = "A failure memory for AI agents"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 
 [project.optional-dependencies]
+# MCP server: the one non-stdlib part. `garm connect <tool>` wires it
+# into Claude Code / Claude Desktop / Cursor / Codex.
+#   pip install "garm-memory[mcp]"
+mcp = ["mcp>=2,<3"]
 # Tier 2 opt-in meaning lane: embedding model via ONNX (no PyTorch, no GPU).
-# Install from the repo (Garm is not on PyPI; the name there is unrelated):
-#   pip install "garm[semantic] @ git+https://github.com/ArchonLancelot/Garm"
+#   pip install "garm-memory[semantic]"
 # The default install stays stdlib-only.
 semantic = ["fastembed>=0.3"]
 
 [project.scripts]
-# v0.2.10: console entry point so installing from the repo puts `garm` on PATH.
-# (Blind-agent validation 2026-10-16 found bare `garm` missing after install.)
 garm = "garm.cli:main"
+# v0.2.16: MCP server ships in the package (was clone-only mcp_server/).
+garm-mcp = "garm.mcp_server:main"
 
 [tool.setuptools.packages.find]
 where = ["."]

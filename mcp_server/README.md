@@ -5,27 +5,36 @@ validate, confirm, list, premise add/kill/reopen/list — as MCP tools (10 total
 so **any** MCP-capable agent (Claude Desktop, Cursor, Windsurf, Codex CLI,
 …) can use a dossier bank directly. No Claude Code hook required.
 
-This is the one non-stdlib part of the repo: it needs the official MCP
-Python SDK. The core (`garm/`) stays stdlib-only.
+This is the one non-stdlib part of Garm: it needs the official MCP
+Python SDK. The core stays stdlib-only.
 
-## Install
+## Install + connect (one command)
+
+```bash
+pip install "garm-memory[mcp] @ git+https://github.com/ArchonLancelot/Garm"
+garm connect claude-code    # or claude-desktop, cursor, codex
+```
+
+`garm connect` merges the server entry into the tool's config (backed
+up first; `--dry-run` previews, `--force` replaces a different existing
+entry) and points it at `~/.garm/dossiers` unless `--dir` says
+otherwise. Restart the tool and the `garm_*` tools are live.
+
+## Manual route (from a clone)
 
 ```bash
 pip install mcp          # or: pip install -r mcp_server/requirements.txt
+python -m mcp_server --dir /path/to/dossiers   # from the repo root
 ```
 
-## Run
-
-From the repo root (so both `garm` and `mcp_server` import):
-
-```bash
-python -m mcp_server --dir /path/to/dossiers
-```
+The server itself lives in the package as `garm.mcp_server` (entry
+point `garm-mcp`); the repo-root `mcp_server/` package is a
+compatibility shim so the clone route above keeps working.
 
 Bank resolution per call: explicit `dir` argument → `GARM_DIR` env var →
 `--dir` flag → `./dossiers`.
 
-## Connect
+## Manual config blocks
 
 **Claude Desktop** — `claude_desktop_config.json`:
 

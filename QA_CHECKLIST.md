@@ -326,7 +326,7 @@ tag or public push. Check each box only after verifying, not before.
 - [x] `garm/semantic.py`: lazy fastembed import (never on the default
       path — verified `fastembed not in sys.modules` after default-path
       scoring); `SemanticError` messages always name the fixing command
-      (`pip install garm[semantic]` / `garm semantic warmup`).
+      (`pip install garm-memory[semantic]` / `garm semantic warmup`).
 - [x] `score_corpus` default path byte-identical to v0.2.7: 25-entry
       randomized check, total == 2*sig + task + fix + ins and sem == 0.0
       on all 25; fastembed never imported.
@@ -592,6 +592,23 @@ tag or public push. Check each box only after verifying, not before.
 - [ ] `mcp_server/README.md` config snippets (Claude Desktop, Cursor)
       reference `python -m mcp_server` from the repo root.
 - [ ] `mcp_server/requirements.txt` pins `mcp>=2,<3`.
+
+## Packaging + connect (v0.2.16)
+
+- [ ] Wheel built from the tree installs into a clean venv as
+      `garm-memory`; `garm version` and `garm-mcp --help` both work.
+- [ ] `garm connect <tool>` against a temp HOME for each tool
+      (claude-code, claude-desktop, cursor, codex): entry written with
+      an absolute `garm-mcp` path (sibling-of-interpreter resolution,
+      not bare name), bank dir created, existing config backed up and
+      other entries preserved.
+- [ ] Second `connect` run is a no-op ("already connected"); a
+      different existing `garm` entry is refused without `--force`;
+      `--dry-run` writes nothing; invalid JSON config refused unchanged.
+- [ ] Installed `garm-mcp` answers MCP initialize + tools/list with all
+      10 tools over stdio.
+- [ ] `tests/test_connect.py` green on stdlib-only Python and in the
+      venv (results must not depend on the runner's environment).
 
 ## v1.1 sharing (import/export/origin)
 
