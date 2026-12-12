@@ -1,1 +1,28 @@
-{"hooks":{"UserPromptSubmit":[{"hooks":[{"command":"${CLAUDE_PLUGIN_ROOT}/hooks/garm_recall.py","timeout":15000,"type":"command"}],"matcher":""}]}}
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/garm_recall.py",
+            "timeout": 15000,
+            "type": "command"
+          }
+        ],
+        "matcher": ""
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/garm_filing_prompt.py",
+            "timeout": 15000
+          }
+        ]
+      }
+    ]
+  }
+}

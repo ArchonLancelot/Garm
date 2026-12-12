@@ -1,4 +1,4 @@
-# Garm — v0.2.16
+# Garm — v0.2.17
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm)
@@ -101,6 +101,15 @@ the bank was load-bearing.
   Silent on no-match, silent on error. `/garm:autopsy` scaffolds,
   validates, and files the dossier in one command.
   Install: [plugins/garm/README.md](plugins/garm/README.md).
+- **Filing-prompt hook** (v0.2.17) — filing is deliberate work, so banks
+  stay empty when nothing prompts it. `garm hook claude-code` installs
+  a `PostToolUseFailure` hook: when a Bash command fails and recall
+  finds no covering dossier (THIN/UNCOVERED), the agent gets one
+  factual prompt to autopsy before moving on. Covered failures,
+  trivial commands (`ls`, `grep`, `git status`…), and interrupts stay
+  silent; at most once per failure signature per session, capped per
+  session, never blocking. The Claude Code plugin ships the same hook.
+  Cursor/Codex hook support comes after their mechanics are verified.
 - **MCP server** — 10 tools over stdio, so any MCP-capable agent can
   drive a dossier bank. Ships in the package (`garm-mcp`); wire it up
   with `garm connect <tool>`. Needs the `mcp` extra; the core stays
@@ -178,7 +187,7 @@ Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
 pip install garm-memory
-garm version   # garm 0.2.16
+garm version   # garm 0.2.17
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
@@ -209,6 +218,17 @@ garm connect claude-code    # or claude-desktop, cursor, codex
 That points the tool at a bank in `~/.garm/dossiers` (override with
 `--dir`; preview with `--dry-run`). Restart the tool and the `garm_*`
 tools are live.
+
+Claude Code users can also install the filing-prompt hook, so a failed
+command the bank doesn't cover prompts one autopsy instead of being
+forgotten:
+
+```bash
+garm hook claude-code
+```
+
+Remove it any time with `garm hook claude-code --remove` (other hooks
+and the bank are untouched).
 
 Manual route, from a clone of this repo: `pip install mcp`, then add
 the server to your client's MCP config (`claude_desktop_config.json`,

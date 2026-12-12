@@ -5,6 +5,13 @@ A Claude Code plugin that puts Garm's failure memory in the loop:
 - **Pre-generation retrieval (automatic).** A `UserPromptSubmit` hook runs
   `garm recall` on every prompt and injects matching past autopsies as
   context — before the agent starts, not after it repeats the mistake.
+- **Filing prompt (automatic, v0.2.17).** A `PostToolUseFailure` hook
+  (matcher `Bash`) fires when a command fails. If recall finds no
+  covering dossier for that failure, the agent gets one factual prompt
+  to autopsy before moving on — at most once per failure signature per
+  session, capped per session (`GARM_HOOK_MAX_PROMPTS`, default 3),
+  never blocking. Covered failures and trivial commands stay silent.
+  Non-plugin users get the same hook via `garm hook claude-code`.
 - **Failure capture (one command).** `/garm:autopsy` runs the assisted
   interview: it answers the closing-ceremony questions from the session,
   drafts the dossier (answers go in verbatim — nothing invented),
@@ -66,9 +73,10 @@ guidance for injected context. Capped at 8000 chars total.
 - Retrieval is **keyword overlap, not semantic similarity** (see
   `DOSSIER_SPEC.md`). It finds dossiers that talk about the same things.
   Write failure signatures to be matched on.
-- The hook **cannot detect failure**. Capture is explicit: run
-  `/garm:autopsy` when something goes wrong. Automatic failure detection
-  would be guessing; Garm doesn't guess.
+- The filing prompt detects **command failure**, not task failure. A
+  wrong approach that exits 0 still needs explicit capture:
+  `/garm:autopsy` when something goes wrong. The hook prompts; the
+  agent still writes the analysis.
 - `UserPromptSubmit` fires on every prompt, including trivial ones. The
   score threshold keeps noise down; raise `GARM_MIN_SCORE` if it chatters.
 - Claude Code's plugin/hook APIs are evolving. This targets the stable
@@ -79,10 +87,11 @@ guidance for injected context. Capped at 8000 chars total.
 
 ```
 .claude-plugin/plugin.json   plugin manifest
-hooks/hooks.json              registers UserPromptSubmit -> garm_recall.py
-hooks/garm_recall.py          the hook (stdlib only)
+hooks/hooks.json              registers both hooks
+hooks/garm_recall.py          UserPromptSubmit recall hook (stdlib only)
+hooks/garm_filing_prompt.py   PostToolUseFailure filing-prompt wrapper
 commands/autopsy.md           /garm:autopsy slash command
-tests/test_hook.py            hook protocol tests (8)
+tests/test_hook.py            hook protocol tests
 ```
 
 ## Tests

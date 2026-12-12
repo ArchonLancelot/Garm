@@ -260,5 +260,65 @@ class HookProtocolTest(unittest.TestCase):
             self.assertEqual(r.stdout, "")
 
 
+FILING_HOOK = PLUGIN_ROOT / "hooks" / "garm_filing_prompt.py"
+
+
+def run_filing_hook(payload, env_extra=None):
+    env = dict(os.environ)
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, str(FILING_HOOK)],
+        input=json.dumps(payload), capture_output=True, text=True, env=env,
+    )
+
+
+def failure_payload(command, cwd, session="sess-filing"):
+    return {
+        "session_id": session,
+        "hook_event_name": "PostToolUseFailure",
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "error": "Exit code 1\nFAILED test_login",
+        "cwd": cwd,
+    }
+
+
+class FilingPromptHookTest(unittest.TestCase):
+    """v0.2.17: PostToolUseFailure wrapper -> garm _hook claude-code."""
+
+    def test_uncovered_failure_prompts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dossiers"
+            d.mkdir()
+            env = {"GARM_DIR": str(d), "GARM_HOME": str(GARM_HOME)}
+            r = run_filing_hook(
+                failure_payload("pytest tests/test_api.py -x", tmp), env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            envelope = json.loads(r.stdout)
+            specific = envelope["hookSpecificOutput"]
+            self.assertEqual(specific["hookEventName"],
+                             "PostToolUseFailure")
+            self.assertIn("Garm filing prompt",
+                          specific["additionalContext"])
+
+    def test_trivial_failure_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "dossiers"
+            d.mkdir()
+            env = {"GARM_DIR": str(d), "GARM_HOME": str(GARM_HOME)}
+            r = run_filing_hook(failure_payload("ls /nope", tmp), env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "")
+
+    def test_missing_bank_silent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = {"GARM_DIR": os.path.join(tmp, "missing"),
+                   "GARM_HOME": str(GARM_HOME)}
+            r = run_filing_hook(failure_payload("pytest x.py", tmp), env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout, "")
+
+
 if __name__ == "__main__":
     unittest.main()

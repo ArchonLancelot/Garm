@@ -1,7 +1,59 @@
-# QA checklist — Garm v0.2.15 (working)
+# QA checklist — Garm v0.2.17 (working)
 
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
+
+## v0.2.17: filing-prompt hook (2026-12-12)
+
+- [x] Hook mechanics verified against the official Claude Code hooks
+      reference before designing: `PostToolUseFailure` (matcher `Bash`)
+      fires on command failure with `tool_input.command` + `error`
+      ("Exit code N" first line) + `is_interrupt`;
+      `hookSpecificOutput.additionalContext` is injected next to the
+      failed tool result, non-blocking. Prompt text is factual, per
+      the docs' prompt-injection guidance.
+- [x] `garm hook claude-code` merges into `~/.claude/settings.json`
+      with connect's manners: backup, atomic write, identical =
+      no-op, different existing Garm hook refused without `--force`
+      (force replaces only ours, other hooks untouched), `--dry-run`
+      writes nothing, invalid JSON refused untouched.
+- [x] Handler (`garm _hook claude-code`, hidden) prompts only on
+      THIN/UNCOVERED Bash failures; silent on COVERED (lesson already
+      filed), trivial/read-only commands, `garm` itself, interrupts,
+      exit 0, non-Bash tools, and every malformed payload. Once per
+      failure signature per session (digits/paths normalized), capped
+      at 3 prompts/session (`GARM_HOOK_MAX_PROMPTS`). State file keeps
+      hashes + counts only — no command text. Exit 0 always.
+- [x] Plugin ships the same hook (`garm_filing_prompt.py` wrapper +
+      hooks.json PostToolUseFailure entry); plugin README's old
+      "cannot detect failure" limit updated.
+- [x] Tests: 24 new in tests/test_hook.py, 3 new plugin wrapper tests.
+      Full suite 276 OK (4 env skips: mcp/fastembed absent), plugin
+      suite 14 OK.
+- [x] Verified as the user: wheel built, clean venv install,
+      `garm hook claude-code` dry-run/install/no-op against a fake
+      HOME, then the exact handler command from settings.json fed
+      synthetic failure payloads — prompt on uncovered, silence on
+      repeat/trivial/garbage, exit 0 throughout.
+- [x] Windows blind spot fixed before push (2026-12-12): matcher is
+      `Bash|PowerShell` in installer, force-update path, and plugin
+      hooks.json; handler accepts both tool names; PowerShell
+      read-only cmdlets join the trivial filter (case-insensitive).
+      Docs-verified (PowerShell is Claude Code's primary Windows
+      shell; Bash-only would never fire there), not tested on a real
+      Windows machine. Tests 272 OK; clean-venv E2E re-run with
+      PowerShell payloads.
+- [x] Shell-quoting risk eliminated before push (2026-12-12, his
+      "any way to test your issue"): installer writes exec form
+      (`command` + `args`, no shell) per the official hooks reference;
+      Windows exec form needs a real .exe and pip's `garm.exe` is one.
+      Verified as the user with spaces in the home path: clean venv,
+      install, spawn handler as an argv list exactly as Claude Code
+      does — prompt fires. Shell-form entries from earlier installs
+      are detected and upgrade via `--force`. Plugin hooks remain
+      shell form (pre-existing pattern, script path placeholder).
+- [ ] Cursor/Codex hooks not yet shipped (mechanics verified
+      2026-12-12: Codex feasible, Cursor deferred).
 
 ## v0.2.15: autopsy drafts the machine-checkable layer + --record mode (2026-12-11)
 

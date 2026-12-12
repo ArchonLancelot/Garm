@@ -24,6 +24,7 @@ from . import __version__ as _VERSION
 from . import autopsy as AU
 from . import connect as CN
 from . import dossier as D
+from . import hook as HK
 from . import premise as PR
 from . import retrieval as RU
 
@@ -278,6 +279,38 @@ def cmd_connect(args: argparse.Namespace) -> int:
         return 1
     for line in result.lines():
         print(line)
+    return 0
+
+
+def cmd_hook(args: argparse.Namespace) -> int:
+    """Install the filing-prompt hook into an AI tool (v0.2.17)."""
+    try:
+        if args.remove:
+            result = HK.remove_claude_code(bank_dir=args.dir,
+                                           dry_run=args.dry_run)
+        else:
+            result = HK.install_claude_code(bank_dir=args.dir,
+                                            dry_run=args.dry_run,
+                                            force=args.force)
+    except HK.HookError as exc:
+        print(f"garm hook: {exc}", file=sys.stderr)
+        return 1
+    for line in result.lines():
+        print(line)
+    return 0
+
+
+def cmd_hook_run(args: argparse.Namespace) -> int:
+    """Hidden: the PostToolUseFailure handler Claude Code invokes.
+
+    Reads the failure payload on stdin, prints the additionalContext
+    envelope or nothing. Exit 0 always — never break the session.
+    """
+    bank = Path(args.dir).expanduser() if args.dir else (
+        Path.home() / ".garm" / "dossiers")
+    out = HK.run_handler(bank, sys.stdin.read())
+    if out:
+        print(out)
     return 0
 
 
@@ -825,6 +858,42 @@ def build_parser() -> argparse.ArgumentParser:
     p_connect.add_argument("--force", action="store_true",
                            help="replace a different existing `garm` entry")
     p_connect.set_defaults(func=cmd_connect)
+
+    p_hook = sub.add_parser(
+        "hook",
+        help="install the filing-prompt hook (prompt an autopsy after "
+             "a failure the bank doesn't cover)",
+        description=(
+            "Merge a PostToolUseFailure hook into Claude Code's "
+            "settings (~/.claude/settings.json). When a Bash command "
+            "fails and recall finds no covering dossier, the agent "
+            "gets one factual prompt to file an autopsy — at most once "
+            "per failure signature per session, never blocking. "
+            "The settings file is backed up before writing; a "
+            "different existing Garm hook is never replaced without "
+            "--force."
+        ),
+    )
+    p_hook.add_argument("tool", choices=HK.HOOK_TOOLS,
+                        help="which AI tool to wire up")
+    p_hook.add_argument("--dir", default=None,
+                        help="dossier bank directory "
+                             "(default: ~/.garm/dossiers, created if "
+                             "missing)")
+    p_hook.add_argument("--dry-run", action="store_true",
+                        help="print the planned change, write nothing")
+    p_hook.add_argument("--force", action="store_true",
+                        help="replace a different existing Garm hook")
+    p_hook.add_argument("--remove", action="store_true",
+                        help="remove the Garm filing-prompt hook "
+                             "(other hooks and the bank are untouched)")
+    p_hook.set_defaults(func=cmd_hook)
+
+    # Hidden handler the installed hook invokes; not user-facing.
+    p_hook_run = sub.add_parser("_hook")
+    p_hook_run.add_argument("tool", choices=HK.HOOK_TOOLS)
+    p_hook_run.add_argument("--dir", default=None)
+    p_hook_run.set_defaults(func=cmd_hook_run)
 
     p_init = sub.add_parser(
         "init",
