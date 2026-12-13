@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/garm-logo.png" alt="Garm — the hound eating the repeat arrow" width="180"></p>
+
 # Garm — v0.2.18
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
