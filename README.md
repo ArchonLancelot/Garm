@@ -182,6 +182,9 @@ staying stdlib-only; meaning-level matching stays out of the default).
   answered it with BM25 term weighting — common words barely count now.
   The 2026-11-22 Lucas-first fix (a 4-line signature edit) moved that
   probe from 7th to 1st in retrieval.
+  Runnable proof: [`examples/proof/`](examples/proof/) ships that
+  44-dossier bank verbatim with a 2-minute script — cold bank vs real
+  bank vs a novel idea, verdicts asserted, limits stated.
 - **Earth–Moon biplanar coloring (v0.2.4):** 13 genuinely different
   methods, 10 premises killed (including a trunk kill on external
   evidence), 12 dossiers — the premise registry's first field trial.
