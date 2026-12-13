@@ -18,6 +18,7 @@ Stdlib only. No network, no model calls.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -62,19 +63,29 @@ CHECKS = [
 ]
 
 
-def garm_cmd() -> list[str]:
+def garm_invocation() -> tuple[list[str], dict[str, str]] | None:
+    """How to run garm, or None if it is not available at all."""
     exe = shutil.which("garm")
     if exe:
-        return [exe]
-    # Running from a repo clone without installing.
-    return [sys.executable, "-m", "garm.cli"]
+        return [exe], dict(os.environ)
+    # Running from a repo clone without installing: the package lives
+    # at the repo root, two levels up from examples/proof/.
+    repo_root = HERE.parents[1]
+    if (repo_root / "garm" / "cli.py").is_file():
+        env = dict(os.environ)
+        env["PYTHONPATH"] = os.pathsep.join(
+            p for p in (str(repo_root), env.get("PYTHONPATH", "")) if p)
+        return [sys.executable, "-m", "garm.cli"], env
+    return None
 
 
-def recall(query: str, bank: Path) -> str:
+def recall(query: str, bank: Path,
+           invocation: tuple[list[str], dict[str, str]]) -> str:
+    cmd, env = invocation
     result = subprocess.run(
-        [*garm_cmd(), "recall", "--task", query, "--dir", str(bank),
+        [*cmd, "recall", "--task", query, "--dir", str(bank),
          "--top", "2", "--no-coverage-log"],
-        capture_output=True, text=True, timeout=60,
+        capture_output=True, text=True, timeout=60, env=env,
     )
     return (result.stdout + result.stderr).strip()
 
@@ -89,13 +100,20 @@ def verdict_of(output: str) -> str:
 
 
 def main() -> int:
+    invocation = garm_invocation()
+    if invocation is None:
+        print("garm is not installed, so there is nothing to check yet.\n"
+              "Install it first, then re-run:\n\n"
+              "    pip install garm-memory\n"
+              "    python3 run_proof.py")
+        return 2
     print(f"Bank: {BANK} ({len(list(BANK.glob('*.md')))} dossiers)\n")
     failures = 0
     with tempfile.TemporaryDirectory() as tmp:
         empty = Path(tmp) / "empty-bank"
         empty.mkdir()
         for label, query, bank, expected, top in CHECKS:
-            output = recall(query, bank or empty)
+            output = recall(query, bank or empty, invocation)
             verdict = verdict_of(output)
             ok = verdict == expected and (top is None or top in output)
             failures += 0 if ok else 1
