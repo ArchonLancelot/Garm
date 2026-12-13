@@ -284,14 +284,16 @@ def cmd_connect(args: argparse.Namespace) -> int:
 
 def cmd_hook(args: argparse.Namespace) -> int:
     """Install the filing-prompt hook into an AI tool (v0.2.17)."""
+    install = (HK.install_codex if args.tool == "codex"
+               else HK.install_claude_code)
+    remove = (HK.remove_codex if args.tool == "codex"
+              else HK.remove_claude_code)
     try:
         if args.remove:
-            result = HK.remove_claude_code(bank_dir=args.dir,
-                                           dry_run=args.dry_run)
+            result = remove(bank_dir=args.dir, dry_run=args.dry_run)
         else:
-            result = HK.install_claude_code(bank_dir=args.dir,
-                                            dry_run=args.dry_run,
-                                            force=args.force)
+            result = install(bank_dir=args.dir, dry_run=args.dry_run,
+                             force=args.force)
     except HK.HookError as exc:
         print(f"garm hook: {exc}", file=sys.stderr)
         return 1
@@ -308,7 +310,7 @@ def cmd_hook_run(args: argparse.Namespace) -> int:
     """
     bank = Path(args.dir).expanduser() if args.dir else (
         Path.home() / ".garm" / "dossiers")
-    out = HK.run_handler(bank, sys.stdin.read())
+    out = HK.run_handler(bank, sys.stdin.read(), tool=args.tool)
     if out:
         print(out)
     return 0
@@ -864,8 +866,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="install the filing-prompt hook (prompt an autopsy after "
              "a failure the bank doesn't cover)",
         description=(
-            "Merge a PostToolUseFailure hook into Claude Code's "
-            "settings (~/.claude/settings.json). When a Bash command "
+            "Merge the filing-prompt hook into Claude Code's settings "
+            "(~/.claude/settings.json) or Codex's hooks file "
+            "(~/.codex/hooks.json; Codex then needs one /hooks trust "
+            "tap). When a Bash command "
             "fails and recall finds no covering dossier, the agent "
             "gets one factual prompt to file an autopsy — at most once "
             "per failure signature per session, never blocking. "

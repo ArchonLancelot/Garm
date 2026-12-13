@@ -1,4 +1,4 @@
-# Garm — v0.2.17
+# Garm — v0.2.18
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm)
@@ -109,7 +109,12 @@ the bank was load-bearing.
   trivial commands (`ls`, `grep`, `git status`…), and interrupts stay
   silent; at most once per failure signature per session, capped per
   session, never blocking. The Claude Code plugin ships the same hook.
-  Cursor/Codex hook support comes after their mechanics are verified.
+  `garm hook codex` installs the Codex equivalent (`PostToolUse` in
+  `~/.codex/hooks.json`; one `/hooks` trust tap in Codex, then the same
+  prompt-or-silence behavior). Cursor is deferred: its failure hook
+  cannot inject context back to the agent, and its injection path has
+  confirmed silent-drop bugs — shipping there would mean installed but
+  never prompting.
 - **MCP server** — 10 tools over stdio, so any MCP-capable agent can
   drive a dossier bank. Ships in the package (`garm-mcp`); wire it up
   with `garm connect <tool>`. Needs the `mcp` extra; the core stays
@@ -187,7 +192,7 @@ Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
 pip install garm-memory
-garm version   # garm 0.2.17
+garm version   # garm 0.2.18
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
@@ -227,7 +232,10 @@ forgotten:
 garm hook claude-code
 ```
 
-Remove it any time with `garm hook claude-code --remove` (other hooks
+Codex users: `garm hook codex`, then open Codex, run `/hooks`, and
+trust the hook (Codex skips new hooks until reviewed).
+
+Remove either any time with `garm hook <tool> --remove` (other hooks
 and the bank are untouched).
 
 Manual route, from a clone of this repo: `pip install mcp`, then add

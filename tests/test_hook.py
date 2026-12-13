@@ -334,5 +334,135 @@ class HandlerTest(unittest.TestCase):
         self.assertIsNotNone(text)
 
 
+def codex_payload(command="pytest tests/test_api.py -x",
+                  tool_response="Exit code: 1\nWall time: 2.1 seconds\n"
+                                "Output:\nFAILED tests/test_api.py",
+                  session="sess-1", **extra):
+    payload = {
+        "session_id": session,
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Bash",
+        "tool_input": {"command": command},
+        "tool_response": tool_response,
+    }
+    payload.update(extra)
+    return payload
+
+
+class CodexInstallTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self._tmp.name)
+        self.hooks_file = self.home / ".codex" / "hooks.json"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def install(self, **kw):
+        kw.setdefault("home", self.home)
+        kw.setdefault("which", which_found)
+        kw.setdefault("scripts_dir", Path("/nonexistent"))
+        return HK.install_codex(**kw)
+
+    def test_install_writes_post_tool_use_and_trust_step(self):
+        result = self.install()
+        self.assertEqual(result.status, "installed")
+        data = json.loads(self.hooks_file.read_text())
+        group = data["hooks"]["PostToolUse"][0]
+        self.assertEqual(group["matcher"], "Bash")
+        handler = group["hooks"][0]
+        self.assertIn("_hook codex", handler["command"])
+        self.assertIn("_hook codex", handler["commandWindows"])
+        self.assertIn("/hooks", "\n".join(result.lines()))
+
+    def test_idempotent_conflict_force_remove(self):
+        self.install()
+        self.assertEqual(self.install().status, "already-installed")
+        with self.assertRaises(HK.HookError):
+            self.install(bank_dir=self.home / "other-bank")
+        self.assertEqual(
+            self.install(bank_dir=self.home / "other-bank",
+                         force=True).status, "installed")
+        removed = HK.remove_codex(home=self.home)
+        self.assertEqual(removed.status, "removed")
+        self.assertNotIn("hooks",
+                         json.loads(self.hooks_file.read_text()))
+        self.assertEqual(HK.remove_codex(home=self.home).status,
+                         "not-installed")
+
+    def test_remove_keeps_other_hooks(self):
+        self.hooks_file.parent.mkdir(parents=True)
+        original = {"hooks": {"Stop": [{"hooks": [
+            {"type": "command", "command": "echo done"}]}]}}
+        self.hooks_file.write_text(json.dumps(original))
+        self.install()
+        HK.remove_codex(home=self.home)
+        self.assertEqual(json.loads(self.hooks_file.read_text()),
+                         original)
+
+
+class CodexHandlerTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.bank = Path(self._tmp.name) / "dossiers"
+        self.bank.mkdir()
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def prompt(self, payload, **kw):
+        return HK.filing_prompt_codex(payload, self.bank, **kw)
+
+    def test_failure_prompts_success_silent(self):
+        self.assertIsNotNone(self.prompt(codex_payload()))
+        ok = codex_payload(
+            tool_response="Exit code: 0\nOutput:\n12 passed",
+            session="sess-2")
+        self.assertIsNone(self.prompt(ok))
+
+    def test_structured_response_forms(self):
+        self.assertIsNotNone(self.prompt(codex_payload(
+            tool_response={"exit_code": 2, "output": "boom"})))
+        self.assertIsNone(self.prompt(codex_payload(
+            tool_response={"exit_code": 0, "output": "fine"},
+            session="sess-2")))
+        self.assertIsNotNone(self.prompt(codex_payload(
+            tool_response={"success": False, "output": "nope"},
+            session="sess-3")))
+
+    def test_unknown_response_shape_silent(self):
+        for response in ("some output with no marker", "", None, 42,
+                         {"output": "no exit info"}):
+            self.assertIsNone(
+                self.prompt(codex_payload(tool_response=response)),
+                repr(response))
+
+    def test_exit_marker_deep_in_output_ignored(self):
+        # A successful command whose output merely mentions an exit
+        # code far in must not prompt.
+        response = "x" * 600 + "\nExit code: 1"
+        self.assertIsNone(self.prompt(
+            codex_payload(tool_response=response)))
+
+    def test_trivial_and_non_bash_silent(self):
+        self.assertIsNone(self.prompt(codex_payload(command="ls -la")))
+        self.assertIsNone(self.prompt(
+            codex_payload(tool_name="apply_patch")))
+
+    def test_dedupe_and_envelope(self):
+        out = HK.run_handler(self.bank, json.dumps(codex_payload()),
+                             tool="codex")
+        envelope = json.loads(out)
+        self.assertEqual(
+            envelope["hookSpecificOutput"]["hookEventName"],
+            "PostToolUse")
+        self.assertIn("Garm filing prompt",
+                      envelope["hookSpecificOutput"]
+                      ["additionalContext"])
+        self.assertEqual(
+            HK.run_handler(self.bank, json.dumps(codex_payload()),
+                           tool="codex"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

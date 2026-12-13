@@ -53,8 +53,10 @@ from . import premise as PR
 from . import retrieval as RU
 from .connect import _atomic_write, _backup
 
-HOOK_TOOLS = ("claude-code",)
-EVENT = "PostToolUseFailure"
+HOOK_TOOLS = ("claude-code", "codex")
+EVENT = "PostToolUseFailure"  # Claude Code
+CODEX_EVENT = "PostToolUse"  # Codex has no failure event; the
+# handler itself decides whether the Bash call failed.
 DEFAULT_MAX_PROMPTS = 3
 MIN_SCORE = 1.0  # matches recall's default and the recall hook
 _STATE_SESSIONS_KEPT = 20
@@ -112,8 +114,8 @@ class HookResult:
                    f"  was: {self.command}"]
             if self.backup_path is not None:
                 out.append(f"  backup: {self.backup_path}")
-            out.append("  Restart Claude Code to pick it up. The "
-                       "dossier bank is untouched.")
+            out.append("  Restart " + _tool_name(self.tool) +
+                       " to pick it up. The dossier bank is untouched.")
         elif self.status == "already-installed":
             out = [f"{self.tool}: filing-prompt hook already installed "
                    f"in {self.config_path}",
@@ -130,15 +132,29 @@ class HookResult:
                    f"  bank: {self.bank_dir}"]
             if self.backup_path is not None:
                 out.append(f"  backup: {self.backup_path}")
-            out.append("  Restart Claude Code to pick it up. When a "
-                       "command fails and the bank has no covering "
-                       "lesson, the agent gets one factual prompt to "
-                       "file an autopsy — never a block, never a nag.")
+            if self.tool == "codex":
+                out.append(
+                    "  One more step: open Codex, run /hooks, and trust "
+                    "this hook — Codex skips new hooks until you review "
+                    "them, so without that tap it silently never fires. "
+                    "When a command fails and the bank has no covering "
+                    "lesson, the agent gets one factual prompt to file "
+                    "an autopsy — never a block, never a nag.")
+            else:
+                out.append(
+                    "  Restart Claude Code to pick it up. When a "
+                    "command fails and the bank has no covering "
+                    "lesson, the agent gets one factual prompt to "
+                    "file an autopsy — never a block, never a nag.")
         out.extend(f"  warning: {w}" for w in self.warnings)
         return out
 
 
-def _handler_command(bank_dir: Path, which,
+def _tool_name(tool: str) -> str:
+    return "Codex" if tool == "codex" else "Claude Code"
+
+
+def _handler_command(bank_dir: Path, which, tool: str = "claude-code",
                      scripts_dir: Path | None = None
                      ) -> tuple[str, list[str], list[str]]:
     """The exec-form handler Claude Code runs on each shell failure.
@@ -168,20 +184,20 @@ def _handler_command(bank_dir: Path, which,
             "garm is not installed next to this Python or on PATH yet; "
             "install it with pip install garm-memory or the hook will "
             "fail silently on every Bash failure")
-    args = ["_hook", "claude-code", "--dir", str(bank_dir)]
+    args = ["_hook", tool, "--dir", str(bank_dir)]
     return exe, args, warnings
 
 
-def _is_garm_hook(handler: object) -> bool:
+def _is_garm_hook(handler: object, tool: str = "claude-code") -> bool:
     if not (isinstance(handler, dict)
             and handler.get("type") == "command"):
         return False
     args = handler.get("args")
-    if isinstance(args, list) and args[:2] == ["_hook", "claude-code"]:
+    if isinstance(args, list) and args[:2] == ["_hook", tool]:
         return True
-    # Shell-form entries from before exec form was adopted.
+    # Shell-form entries (Codex always; Claude Code before exec form).
     command = handler.get("command")
-    return isinstance(command, str) and "_hook claude-code" in command
+    return isinstance(command, str) and f"_hook {tool}" in command
 
 
 def _handler_display(handler: dict) -> str:
@@ -192,23 +208,65 @@ def _handler_display(handler: dict) -> str:
     return str(handler.get("command", ""))
 
 
-def install_claude_code(bank_dir: str | Path | None = None,
-                        dry_run: bool = False, force: bool = False,
-                        home: Path | None = None,
-                        which=shutil.which,
-                        scripts_dir: Path | None = None) -> HookResult:
-    """Merge the filing-prompt hook into ~/.claude/settings.json."""
-    home = Path.home() if home is None else Path(home)
+def _config_path(tool: str, home: Path | None) -> tuple[Path, Path]:
+    """(home, config path) for a tool. Codex honors $CODEX_HOME."""
+    if home is None:
+        home = Path.home()
+        if tool == "codex" and os.environ.get("CODEX_HOME"):
+            return home, Path(os.environ["CODEX_HOME"]).expanduser() / "hooks.json"
+    if tool == "codex":
+        return home, home / ".codex" / "hooks.json"
+    return home, home / ".claude" / "settings.json"
+
+
+def _bank_path(bank_dir, home: Path) -> Path:
     bank = (home / ".garm" / "dossiers" if bank_dir is None
             else Path(bank_dir).expanduser())
     if not bank.is_absolute():
         bank = (Path.cwd() / bank).resolve()
-    path = home / ".claude" / "settings.json"
-    exe, args, warnings = _handler_command(bank, which, scripts_dir)
-    command = " ".join([exe, *args])  # display only; exec form on disk
-    entry = {"matcher": "Bash|PowerShell",
-             "hooks": [{"type": "command", "command": exe, "args": args,
-                        "timeout": 15}]}
+    return bank
+
+
+def _win_quote(part: str) -> str:
+    return f'"{part}"' if (" " in part or not part) else part
+
+
+def _entry(tool: str, exe: str, args: list[str]) -> dict:
+    if tool == "codex":
+        # Codex command hooks are shell strings (no exec form in the
+        # docs); commandWindows overrides on Windows, where POSIX
+        # quoting does not apply.
+        return {"matcher": "Bash",
+                "hooks": [{"type": "command",
+                           "command": shlex.join([exe, *args]),
+                           "commandWindows": " ".join(
+                               _win_quote(x) for x in [exe, *args]),
+                           "timeout": 15,
+                           "statusMessage":
+                               "Checking failure against the Garm bank"}]}
+    return {"matcher": "Bash|PowerShell",
+            "hooks": [{"type": "command", "command": exe, "args": args,
+                       "timeout": 15}]}
+
+
+def _same_handler(tool: str, handler: dict, entry_handler: dict) -> bool:
+    if tool == "codex":
+        return handler.get("command") == entry_handler["command"]
+    return (handler.get("command") == entry_handler["command"]
+            and handler.get("args") == entry_handler["args"])
+
+
+def _install(tool: str, bank_dir=None, dry_run: bool = False,
+             force: bool = False, home: Path | None = None,
+             which=shutil.which,
+             scripts_dir: Path | None = None) -> HookResult:
+    home, path = _config_path(tool, home)
+    bank = _bank_path(bank_dir, home)
+    event = CODEX_EVENT if tool == "codex" else EVENT
+    exe, args, warnings = _handler_command(bank, which, tool=tool,
+                                           scripts_dir=scripts_dir)
+    entry = _entry(tool, exe, args)
+    command = _handler_display(entry["hooks"][0])
 
     config: dict = {}
     if path.exists():
@@ -232,13 +290,13 @@ def install_claude_code(bank_dir: str | Path | None = None,
         raise HookError(
             f"{path} has a non-object \"hooks\" value; "
             "nothing was changed")
-    groups = hooks.get(EVENT)
+    groups = hooks.get(event)
     if groups is None:
         groups = []
-        hooks[EVENT] = groups
+        hooks[event] = groups
     elif not isinstance(groups, list):
         raise HookError(
-            f"{path} has a non-list \"hooks.{EVENT}\" value; "
+            f"{path} has a non-list \"hooks.{event}\" value; "
             "nothing was changed")
 
     existing_at: tuple[int, int] | None = None
@@ -246,10 +304,9 @@ def install_claude_code(bank_dir: str | Path | None = None,
         if not isinstance(group, dict):
             continue
         for hi, handler in enumerate(group.get("hooks") or []):
-            if _is_garm_hook(handler):
-                if (handler.get("command") == exe
-                        and handler.get("args") == args):
-                    return HookResult("claude-code", path, bank, command,
+            if _is_garm_hook(handler, tool):
+                if _same_handler(tool, handler, entry["hooks"][0]):
+                    return HookResult(tool, path, bank, command,
                                       "already-installed",
                                       warnings=warnings)
                 existing_at = (gi, hi)
@@ -262,41 +319,57 @@ def install_claude_code(bank_dir: str | Path | None = None,
             "Re-run with --force to replace it; nothing was changed")
 
     if dry_run:
-        return HookResult("claude-code", path, bank, command, "dry-run",
+        return HookResult(tool, path, bank, command, "dry-run",
                           warnings=warnings)
     backup = _backup(path) if path.exists() else None
     if existing_at is not None:
         gi, hi = existing_at
         groups[gi]["hooks"][hi] = entry["hooks"][0]
-        groups[gi]["matcher"] = "Bash|PowerShell"
+        groups[gi]["matcher"] = entry["matcher"]
     else:
         groups.append(entry)
+    path.parent.mkdir(parents=True, exist_ok=True)
     _atomic_write(path, json.dumps(config, indent=2) + "\n")
     bank.mkdir(parents=True, exist_ok=True)
-    return HookResult("claude-code", path, bank, command, "installed",
+    return HookResult(tool, path, bank, command, "installed",
                       backup_path=backup, warnings=warnings)
 
 
-def remove_claude_code(bank_dir: str | Path | None = None,
-                       dry_run: bool = False,
-                       home: Path | None = None) -> HookResult:
-    """Remove the Garm filing-prompt hook from ~/.claude/settings.json.
+def install_claude_code(bank_dir: str | Path | None = None,
+                        dry_run: bool = False, force: bool = False,
+                        home: Path | None = None,
+                        which=shutil.which,
+                        scripts_dir: Path | None = None) -> HookResult:
+    """Merge the filing-prompt hook into ~/.claude/settings.json."""
+    return _install("claude-code", bank_dir, dry_run, force, home,
+                    which, scripts_dir)
 
-    Removes only Garm's handler (exec or shell form); other hooks and
-    settings are untouched. Empty matcher groups / hook sections left
-    behind are pruned. Backup + atomic write, like install.
+
+def install_codex(bank_dir: str | Path | None = None,
+                  dry_run: bool = False, force: bool = False,
+                  home: Path | None = None,
+                  which=shutil.which,
+                  scripts_dir: Path | None = None) -> HookResult:
+    """Merge the filing-prompt hook into ~/.codex/hooks.json.
+
+    Codex runs a non-managed hook only after the user trusts its exact
+    definition via /hooks; the install output says so, because without
+    that step the hook silently never fires.
     """
-    home = Path.home() if home is None else Path(home)
-    bank = (home / ".garm" / "dossiers" if bank_dir is None
-            else Path(bank_dir).expanduser())
-    if not bank.is_absolute():
-        bank = (Path.cwd() / bank).resolve()
-    path = home / ".claude" / "settings.json"
+    return _install("codex", bank_dir, dry_run, force, home,
+                    which, scripts_dir)
+
+
+def _remove(tool: str, bank_dir=None, dry_run: bool = False,
+            home: Path | None = None) -> HookResult:
+    home, path = _config_path(tool, home)
+    bank = _bank_path(bank_dir, home)
+    event = CODEX_EVENT if tool == "codex" else EVENT
     if not path.exists():
-        return HookResult("claude-code", path, bank, "", "not-installed")
+        return HookResult(tool, path, bank, "", "not-installed")
     raw = path.read_text(encoding="utf-8")
     if not raw.strip():
-        return HookResult("claude-code", path, bank, "", "not-installed")
+        return HookResult(tool, path, bank, "", "not-installed")
     try:
         config = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -308,9 +381,9 @@ def remove_claude_code(bank_dir: str | Path | None = None,
             f"{path} does not contain a JSON object; "
             "nothing was changed")
     hooks = config.get("hooks")
-    groups = hooks.get(EVENT) if isinstance(hooks, dict) else None
+    groups = hooks.get(event) if isinstance(hooks, dict) else None
     if not isinstance(groups, list):
-        return HookResult("claude-code", path, bank, "", "not-installed")
+        return HookResult(tool, path, bank, "", "not-installed")
 
     removed_display = ""
     kept_groups = []
@@ -321,7 +394,7 @@ def remove_claude_code(bank_dir: str | Path | None = None,
             continue
         kept = []
         for handler in group["hooks"]:
-            if _is_garm_hook(handler):
+            if _is_garm_hook(handler, tool):
                 removed_display = _handler_display(handler)
             else:
                 kept.append(handler)
@@ -329,20 +402,33 @@ def remove_claude_code(bank_dir: str | Path | None = None,
             group = dict(group, hooks=kept)
             kept_groups.append(group)
     if not removed_display:
-        return HookResult("claude-code", path, bank, "", "not-installed")
+        return HookResult(tool, path, bank, "", "not-installed")
     if dry_run:
-        return HookResult("claude-code", path, bank, removed_display,
-                          "dry-run")
+        return HookResult(tool, path, bank, removed_display, "dry-run")
     backup = _backup(path)
     if kept_groups:
-        hooks[EVENT] = kept_groups
+        hooks[event] = kept_groups
     else:
-        del hooks[EVENT]
+        del hooks[event]
         if not hooks:
             del config["hooks"]
     _atomic_write(path, json.dumps(config, indent=2) + "\n")
-    return HookResult("claude-code", path, bank, removed_display,
-                      "removed", backup_path=backup)
+    return HookResult(tool, path, bank, removed_display, "removed",
+                      backup_path=backup)
+
+
+def remove_claude_code(bank_dir: str | Path | None = None,
+                       dry_run: bool = False,
+                       home: Path | None = None) -> HookResult:
+    """Remove Garm's hook from ~/.claude/settings.json (only ours)."""
+    return _remove("claude-code", bank_dir, dry_run, home)
+
+
+def remove_codex(bank_dir: str | Path | None = None,
+                 dry_run: bool = False,
+                 home: Path | None = None) -> HookResult:
+    """Remove Garm's hook from ~/.codex/hooks.json (only ours)."""
+    return _remove("codex", bank_dir, dry_run, home)
 
 
 # ---------------------------------------------------------------- handler
@@ -456,8 +542,6 @@ def filing_prompt(payload: object, bank_dir: Path,
     if not isinstance(command, str) or not command.strip():
         return None
     command = command.strip()
-    if _is_trivial(command):
-        return None
     error = payload.get("error")
     exit_code = None
     if isinstance(error, str):
@@ -466,8 +550,82 @@ def filing_prompt(payload: object, bank_dir: Path,
             exit_code = int(m.group(1))
     if exit_code == 0:
         return None
+    return _prompt_for_failure(
+        command, error if isinstance(error, str) else "",
+        exit_code, payload.get("session_id"), bank_dir, max_prompts)
 
-    session = payload.get("session_id")
+
+# Codex PostToolUse fires after every Bash call, success or failure,
+# and the docs do not pin down tool_response's exact shape ("the
+# model-facing output"). Failure detection is therefore defensive:
+# structured exit fields if present, else an exit-code marker near the
+# start of the output text. Anything unrecognized is silence — a
+# missed prompt is recoverable, a prompt after every success is not.
+_CODEX_EXIT_RES = (
+    re.compile(r"Exit code:?\s+(\d+)"),
+    re.compile(r"[Pp]rocess exited with code (\d+)"),
+    re.compile(r"exit status (\d+)"),
+)
+
+
+def _codex_failure(tool_response: object) -> tuple[int | None, str] | None:
+    """(exit_code, output_text) if the Bash call failed, else None."""
+    if isinstance(tool_response, dict):
+        for key in ("exit_code", "exitCode", "exit_status"):
+            value = tool_response.get(key)
+            if isinstance(value, int):
+                if value == 0:
+                    return None
+                text = tool_response.get("output") or \
+                    tool_response.get("stderr") or ""
+                return value, text if isinstance(text, str) else ""
+        if tool_response.get("success") is False:
+            text = tool_response.get("output") or \
+                tool_response.get("error") or ""
+            return None, text if isinstance(text, str) else ""
+        return None
+    if isinstance(tool_response, str):
+        head = tool_response[:500]
+        for pattern in _CODEX_EXIT_RES:
+            m = pattern.search(head)
+            if m:
+                code = int(m.group(1))
+                return (code, tool_response) if code != 0 else None
+    return None
+
+
+def filing_prompt_codex(payload: object, bank_dir: Path,
+                        max_prompts: int = DEFAULT_MAX_PROMPTS
+                        ) -> str | None:
+    """The additionalContext text for one Codex PostToolUse payload,
+    or None for silence (including every successful command)."""
+    if not isinstance(payload, dict):
+        return None
+    if payload.get("tool_name") != "Bash":
+        return None
+    tool_input = payload.get("tool_input")
+    command = (tool_input.get("command")
+               if isinstance(tool_input, dict) else None)
+    if not isinstance(command, str) or not command.strip():
+        return None
+    failure = _codex_failure(payload.get("tool_response"))
+    if failure is None:
+        return None
+    exit_code, output = failure
+    return _prompt_for_failure(command.strip(), output, exit_code,
+                               payload.get("session_id"), bank_dir,
+                               max_prompts)
+
+
+def _prompt_for_failure(command: str, error_text: str,
+                        exit_code: int | None, session_id: object,
+                        bank_dir: Path, max_prompts: int) -> str | None:
+    """Shared decision: trivial filter, session dedupe/cap, bank
+    coverage check, prompt text. Records state exactly when a prompt
+    is emitted."""
+    if _is_trivial(command):
+        return None
+    session = session_id
     session = session if isinstance(session, str) and session else "unknown"
     sig = _signature(command)
     state = _load_state(bank_dir)
@@ -482,8 +640,8 @@ def filing_prompt(payload: object, bank_dir: Path,
     # Query from the command plus the error's first lines: the error
     # text carries the signature terms a dossier would be filed under.
     query = command
-    if isinstance(error, str):
-        query += "\n" + "\n".join(error.splitlines()[:5])
+    if error_text:
+        query += "\n" + "\n".join(error_text.splitlines()[:5])
     verdict = _coverage_verdict(bank_dir, query)
     if verdict == "COVERED":
         return None
@@ -510,7 +668,8 @@ def filing_prompt(payload: object, bank_dir: Path,
     )
 
 
-def run_handler(bank_dir: Path, stdin_text: str) -> str:
+def run_handler(bank_dir: Path, stdin_text: str,
+                tool: str = "claude-code") -> str:
     """stdin payload -> stdout text (envelope JSON or empty).
 
     Never raises: the hook sits on the interactive critical path, and
@@ -526,15 +685,17 @@ def run_handler(bank_dir: Path, stdin_text: str) -> str:
     except ValueError:
         max_prompts = DEFAULT_MAX_PROMPTS
     try:
-        context = filing_prompt(payload, bank_dir,
-                                max_prompts=max(0, max_prompts))
+        decide = (filing_prompt_codex if tool == "codex"
+                  else filing_prompt)
+        context = decide(payload, bank_dir,
+                         max_prompts=max(0, max_prompts))
     except Exception:  # noqa: BLE001 - silence over breakage, by design
         return ""
     if not context:
         return ""
     return json.dumps({
         "hookSpecificOutput": {
-            "hookEventName": EVENT,
+            "hookEventName": CODEX_EVENT if tool == "codex" else EVENT,
             "additionalContext": context,
         }
     })

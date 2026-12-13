@@ -1,7 +1,45 @@
-# QA checklist — Garm v0.2.17 (working)
+# QA checklist — Garm v0.2.18 (working)
 
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
+
+## v0.2.18: Codex filing-prompt hook (2026-12-12)
+
+- [x] Mechanics verified against official Codex hooks docs
+      (learn.chatgpt.com/codex/hooks, read 2026-12-12): `PostToolUse`
+      fires after Bash including nonzero exits; matcher `Bash`;
+      `hookSpecificOutput.additionalContext` adds developer context
+      without blocking (no `decision: block`, no exit 2 — both would
+      replace the tool result). Config `~/.codex/hooks.json`
+      ($CODEX_HOME honored); `commandWindows` override exists.
+      Non-managed hooks run only after the user trusts the exact
+      definition via `/hooks` — installer output says so loudly.
+- [x] `tool_response` shape is not pinned by the docs, so failure
+      detection is defensive: structured exit fields
+      (exit_code/exitCode/success) or an exit-code marker in the
+      first 500 chars of output text. Unrecognized = silence; a
+      successful command whose output mentions "Exit code: 1" deep
+      in the text does not prompt (tested).
+- [x] `garm hook codex` / `--remove`: same manners as Claude Code
+      (backup, atomic, idempotent, conflict refused without
+      `--force`, other hooks untouched, dry-run).
+- [x] Tests: 9 new Codex tests (install/trust line/idempotent/
+      conflict/force/remove; handler failure-vs-success, structured
+      forms, unknown shape silence, deep-marker silence, dedupe,
+      envelope). Full suite 285 OK; with the mcp extra installed
+      (CI simulation) 285 OK, 1 skip (fastembed); plugin 14 OK.
+- [x] Verified as user from the built wheel in a clean venv under a
+      path with spaces: install, handler run through a shell exactly
+      as Codex runs it (prompt on failure, silence on success,
+      exit 0), remove roundtrip.
+- [x] CI workflow drafted (tests on push/PR, Python 3.10 + 3.13,
+      read-only token, no secrets) and simulated locally step by
+      step. Armando pastes it as .github/workflows/tests.yml — the
+      connector cannot write workflow files.
+- [ ] Honest limits: no real Codex install tested (none available);
+      if Codex's Bash tool_response carries no exit marker in some
+      version, the hook degrades to silence, never false prompts.
+      Cursor still deferred (injection silent-drop).
 
 ## v0.2.17: filing-prompt hook (2026-12-12)
 
