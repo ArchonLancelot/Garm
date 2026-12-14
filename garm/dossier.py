@@ -258,7 +258,10 @@ def get_sections(body: str) -> dict[str, str]:
 
 def read_dossier(path: str | Path) -> dict:
     """Parse a dossier file. Raises ValueError on any structural problem."""
-    text = Path(path).read_text(encoding="utf-8")
+    try:
+        text = Path(path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise ValueError(f"cannot read file: {exc}") from exc
     frontmatter, body = split_frontmatter(text)
     return {
         "frontmatter": frontmatter,
@@ -272,7 +275,7 @@ def validate_dossier(path: str | Path) -> list[str]:
     errors: list[str] = []
     try:
         text = Path(path).read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return [f"cannot read file: {exc}"]
     try:
         frontmatter, body = split_frontmatter(text)
