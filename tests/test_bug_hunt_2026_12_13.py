@@ -46,3 +46,26 @@ class TestCorruptRegistryCli(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "premises.json").write_text("{{{ corrupt")
             self.assertEqual(main(["premise", "list", "--dir", td]), 1)
+
+
+class TestSecondPass(unittest.TestCase):
+    def test_newline_task_does_not_break_frontmatter(self):
+        text = D.render_template(task="evil\n---\ninjected: yes", agent="a\nb",
+                                 sections={})
+        fm, _ = D.split_frontmatter(text)
+        self.assertEqual(fm["task"], "evil --- injected: yes")
+        self.assertEqual(fm["agent"], "a b")
+
+    def test_bom_dossier_reads(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "bom.md"
+            p.write_bytes(b"\xef\xbb\xbf" + D.render_template(
+                task="t", agent="a", sections={}).encode())
+            self.assertEqual(D.read_dossier(p)["frontmatter"]["task"], "t")
+
+    def test_min_score_nan_rejected(self):
+        from garm.cli import main
+        with tempfile.TemporaryDirectory() as td:
+            self.assertEqual(
+                main(["recall", "--task", "x", "--dir", td,
+                      "--min-score", "nan"]), 1)

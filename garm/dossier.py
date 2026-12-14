@@ -259,7 +259,7 @@ def get_sections(body: str) -> dict[str, str]:
 def read_dossier(path: str | Path) -> dict:
     """Parse a dossier file. Raises ValueError on any structural problem."""
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = Path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         raise ValueError(f"cannot read file: {exc}") from exc
     frontmatter, body = split_frontmatter(text)
@@ -274,7 +274,7 @@ def validate_dossier(path: str | Path) -> list[str]:
     """Return a list of structural problems; empty list means valid."""
     errors: list[str] = []
     try:
-        text = Path(path).read_text(encoding="utf-8")
+        text = Path(path).read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as exc:
         return [f"cannot read file: {exc}"]
     try:
@@ -492,13 +492,14 @@ def render_template(
         )
     created = created or date.today().isoformat()
     id_ = id_ or f"{created}-{slugify(task)}"
-    clean_task = task.replace('"', "'").strip()
+    clean_task = " ".join(task.replace('"', "'").split())
+    clean_agent = " ".join(str(agent).split())
     lines = [
         "---",
         f'dossier_version: "{DOSSIER_VERSION}"',
         f"id: {id_}",
         f"created: {created}",
-        f"agent: {agent}",
+        f"agent: {clean_agent}",
         f'task: "{clean_task}"',
         f"outcome: {outcome}",
         f"failure_class: {failure_class}",

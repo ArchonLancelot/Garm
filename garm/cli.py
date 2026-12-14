@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import sys
 from collections import Counter
@@ -469,6 +470,9 @@ def _log_uncovered(base: Path, query_keys: list[str], best: float,
 
 
 def cmd_recall(args: argparse.Namespace) -> int:
+    if not math.isfinite(args.min_score):
+        print("error: --min-score must be a finite number", file=sys.stderr)
+        return 1
     base = Path(args.dir)
     if not base.is_dir():
         print(f"error: directory not found: {base}", file=sys.stderr)
