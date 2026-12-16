@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/garm-logo.png" alt="Garm — the hound eating the repeat arrow" width="180"></p>
 
-# Garm — v0.2.18
+# Garm — v0.2.19
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm) [![Garm MCP on mcprush](https://mcprush.com/badge/garm-mcp/score.svg)](https://mcprush.com/to/garm-mcp?ref=badge)
@@ -83,6 +83,13 @@ the bank was load-bearing.
   "file next" list drawn from the uncovered-query log — the bank
   telling the agent where to put the next autopsy. Read-only except
   `--clear`; it never files anything itself.
+- **Check** — `garm check` re-verifies checkable premises declared in
+  dossiers (`path-exists`, `path-absent`, `version-at-least`,
+  `file-contains`; `command-succeeds` only with `--run-commands`).
+  A broken premise reopens its dossier loudly, exit 1. With
+  `--approach "..."` it gates a planned approach: COVERED fails with
+  the dossier link, THIN warns, UNCOVERED passes — advisory by
+  default, blocking only where a team wires it into CI. Read-only.
 - **Confirm** — when a dossier demonstrably helps a later run,
   `garm confirm <id>` records it and confirmed dossiers rank higher.
   `--insight` records the open-ended counterpart: the dossier *generated
@@ -197,7 +204,7 @@ Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
 pip install garm-memory
-garm version   # garm 0.2.18
+garm version   # garm 0.2.19
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
