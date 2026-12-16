@@ -23,6 +23,7 @@ from pathlib import Path
 
 from . import __version__ as _VERSION
 from . import autopsy as AU
+from . import check as CK
 from . import connect as CN
 from . import dossier as D
 from . import hook as HK
@@ -1016,6 +1017,15 @@ def build_parser() -> argparse.ArgumentParser:
                                 "for when you confirmed and then realized the "
                                 "note was missing or wrong)")
     p_confirm.set_defaults(func=cmd_confirm)
+
+    p_check = sub.add_parser("check", help="re-verify checkable premises; --approach gates known dead ends")
+    p_check.add_argument("--dir", default="dossiers", help="dossier directory")
+    p_check.add_argument("--root", default=None, help="project root for premise paths")
+    p_check.add_argument("--approach", default=None, help="fail if approach is COVERED")
+    p_check.add_argument("--min-score", type=float, default=1.0)
+    p_check.add_argument("--run-commands", action="store_true",
+                         help="allow command-succeeds premises to execute")
+    p_check.set_defaults(func=CK.cmd_check)
 
     p_index = sub.add_parser("index", help="rebuild dossiers/index.jsonl")
     p_index.add_argument("--dir", default="dossiers", help="dossier directory")
