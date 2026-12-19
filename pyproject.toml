@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 # Distribution name is garm-memory (plain `garm` on PyPI is an unrelated
 # 3D-animation library). The import package and CLI stay `garm`.
 name = "garm-memory"
-version = "0.2.19"
+version = "0.2.20"
 description = "A failure memory for AI agents"
 readme = "README.md"
 license = "MIT"

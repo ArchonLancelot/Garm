@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/garm-logo.png" alt="Garm — the hound eating the repeat arrow" width="180"></p>
 
-# Garm — v0.2.19
+# Garm — v0.2.20
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm) [![Garm MCP on mcprush](https://mcprush.com/badge/garm-mcp/score.svg)](https://mcprush.com/to/garm-mcp?ref=badge)
@@ -204,7 +204,7 @@ Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
 pip install garm-memory
-garm version   # garm 0.2.19
+garm version   # garm 0.2.20
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,
