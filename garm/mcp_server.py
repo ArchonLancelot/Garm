@@ -473,6 +473,7 @@ def main(argv: list[str] | None = None) -> None:
                     help="default dossier bank directory "
                          "(overrides GARM_DIR; a per-call dir argument "
                          "overrides this)")
+    ap.add_argument("_ignored", nargs="*", help=argparse.SUPPRESS)
     args = ap.parse_args(argv)
     if args.dir:
         os.environ["GARM_DIR"] = args.dir
