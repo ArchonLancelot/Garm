@@ -58,7 +58,8 @@ SECTION_CHARS = 500         # cap per "what retrieval would have changed"
 CONTEXT_CHARS = 8000        # total cap, under Claude Code's 10k limit
 
 _RECALL_LINE_RE = re.compile(
-    r"^\s*(\d+(?:\.\d+)?)\s*\|\s*(\S+)\s*\|\s*(.*?)\s*\[[^\]]*\]\s*\(from:(.*?)\ssig:\d+(?:\.\d+)?"
+    r"^\s*(\d+(?:\.\d+)?)\s*\|\s*(\S+)\s*\|\s*(.*?)\s*\[[^\]]*\]\s*"
+    r"\(from:(.*?)(?:\s+grade:(\S+))?\s+sig:\d+(?:\.\d+)?"
 )
 # v0.2.12: recall prints a verdict line on stdout. The hook needs it
 # only for the UNCOVERED case (no hits): the verdict names the best
@@ -161,7 +162,7 @@ def main() -> int:
     if proc.returncode != 0 or not proc.stdout.strip():
         return 0
 
-    hits: list[tuple[float, str, str, str, str]] = []  # score, id, task, rel, origin
+    hits: list[tuple[float, str, str, str, str, str]] = []  # score, id, task, rel, origin, grade
     for line in proc.stdout.splitlines():
         m = _RECALL_LINE_RE.match(line)
         if not m:
@@ -170,11 +171,12 @@ def main() -> int:
         if score < min_score:
             continue
         dossier_id, task, origin = m.group(2), m.group(3).strip(), m.group(4).strip()
+        grade = (m.group(5) or "").strip()
         # path is the [...] immediately before " (from:" — anchored from the
         # end so brackets inside the task text can't misparse it
         pm = re.search(r"\[([^\]]+)\]\s*\(from:", line)
         rel = pm.group(1) if pm else ""
-        hits.append((score, dossier_id, task, rel, origin))
+        hits.append((score, dossier_id, task, rel, origin, grade))
     if not hits:
         # v0.2.12: recall now says UNCOVERED on stdout instead of
         # silence. Silence is ambiguous — the agent can't tell "never
@@ -197,13 +199,15 @@ def main() -> int:
         return 0
 
     blocks = []
-    for score, dossier_id, task, rel, origin in hits[:top]:
+    for score, dossier_id, task, rel, origin, grade in hits[:top]:
         changed = ""
         if rel:
             changed = _what_retrieval_would_have_changed(
                 os.path.join(dossier_dir, rel)
             )
-        block = f"- [{dossier_id}] (from: {origin}) {task} (recall score {score})"
+        grade_part = f" grade:{grade}" if grade else ""
+        block = (f"- [{dossier_id}] (from: {origin}{grade_part}) "
+                 f"{task} (recall score {score})")
         if changed:
             block += f"\n  What retrieval would have changed: {changed}"
         blocks.append(block)

@@ -26,8 +26,10 @@ tag or public push. Check each box only after verifying, not before.
       exit 1) -> confirm -> recall grade: Proven. Hand-edited
       `evidence_grade: proven` fails validate with the earned-not-typed
       message.
-- [ ] Release: bump done; push, tag (Armando), PyPI, registry
-      device-code still ahead. Shipped v0.2.21 has no grades until then.
+- [x] Release v0.2.22 shipped 2026-12-23: pushed 2490083d, Armando
+      tagged, PyPI 0.2.22 verified clean install, registry
+      io.github.ArchonLancelot/garm@0.2.22 latest (description shortened
+      to fit registry 100-char limit; fix pushed 90e011b7).
 
 ## v0.2.18: Codex filing-prompt hook (2026-12-12)
 
@@ -739,3 +741,12 @@ tag or public push. Check each box only after verifying, not before.
 
 Fix it, re-verify the full checklist, and note what the check missed so the
 checklist gets better.
+
+- CI fix 2026-12-23 (post-release): GitHub Tests failed on 2490083d and
+  90e011b7 — test_evidence_grades.py imported pytest (CI installs only
+  .[mcp], runs unittest discover) and the recall hit line's new grade
+  field polluted the plugin hook's origin parse. Converted tests to
+  unittest, hook regex now captures grade separately and renders it.
+  Verified CI-style in a clean venv: unittest discover tests 306 OK
+  (1 skipped), plugins/garm/tests 14 OK. Lesson: run the CI command
+  exactly, not pytest, before shipping.

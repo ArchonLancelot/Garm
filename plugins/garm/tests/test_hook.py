@@ -249,7 +249,7 @@ class HookProtocolTest(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             envelope = json.loads(r.stdout)
             ctx = envelope["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("(from: alice-bank)", ctx)
+            self.assertIn("(from: alice-bank grade:Observed)", ctx)
 
     def test_diagnostics_never_on_stdout(self):
         # even the quiet-failure path must not print diagnostics to stdout
