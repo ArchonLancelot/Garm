@@ -135,6 +135,7 @@ def recall_impl(task: str, top: int = 3,
             "semantic_lane_first": bool(semantic and rs < rb),
             "confirmed_fixes": entry["confirmed_fixes"],
             "confirmed_insights": entry["confirmed_insights"],
+            "evidence_grade": entry.get("evidence_grade", "Observed"),
             "failure_class": entry["failure_class"],
             "origin": entry["origin"],
             "path": entry["path"],
@@ -208,13 +209,16 @@ def list_impl(dir: str | None = None) -> str:
     for md in sorted(base.rglob("*.md")):
         if D.validate_dossier(md):
             continue
-        fm = D.read_dossier(md)["frontmatter"]
+        parsed = D.read_dossier(md)
+        fm = parsed["frontmatter"]
         rows.append({
             "id": fm["id"],
             "task": fm["task"],
             "failure_class": fm.get("failure_class") or None,
             "confirmed_fixes": D._confirmed_fixes_of(fm),
             "confirmed_insights": D._confirmed_insights_of(fm),
+            "evidence_grade": D.evidence_grade(
+                fm, D.machine_layer(parsed["sections"])["claims"]),
             "origin": D._origin_of(fm),
             "outcome": fm["outcome"],
         })
@@ -295,7 +299,9 @@ def autopsy_impl(task: str, agent: str, failure_class: str,
     what_was_tried and premises): root_cause, failure_signature,
     blocking_constraint, what_was_tried, challengeable_premises,
     what_retrieval_would_have_changed, open_questions, tokens, premises,
-    confidence, claims, trigger. ``claims`` is a list of claim dicts
+    confidence, claims, trigger, evidence_grade (only 'claimed', for an
+    untested guess; Proven is derived and Observed is the default).
+    ``claims`` is a list of claim dicts
     (kind, statement, status, evidence, optional id) or strict-format
     strings; ``trigger`` is a dict (when/then lists) or when:/then:
     strings. Sections left out stay as guidance; a draft with empty
@@ -317,6 +323,7 @@ def autopsy_impl(task: str, agent: str, failure_class: str,
         outcome=frontmatter["outcome"],
         failure_class=frontmatter["failure_class"],
         sections=sections, out_dir=base,
+        evidence_grade=frontmatter.get("evidence_grade"),
     )
     errors = D.validate_dossier(path)
     indexed = 0
@@ -347,8 +354,10 @@ server.tool(
         "leading the ranking (needs the fastembed "
         "package and one `garm semantic warmup` run; hard error otherwise). "
         "Returns a JSON array of ranked dossiers with scores, signatures, "
-        "matched terms (alias matches shown as query~dossier-term), and "
-        "confirm counts."
+        "matched terms (alias matches shown as query~dossier-term), "
+        "confirm counts, and evidence_grade (Proven only when earned by a "
+        "verified claim or confirmed fix; Observed by default; Claimed "
+        "only when the author marked it an untested guess)."
     ),
     annotations=_ann(read_only=True, idempotent=True),
 )(recall_impl)
@@ -392,7 +401,7 @@ server.tool(
     name="garm_list",
     description=(
         "List all valid dossiers in the bank as a JSON array: id, task, "
-        "failure class, confirm counts, origin, and outcome."
+        "failure class, confirm counts, evidence grade, origin, and outcome."
     ),
     annotations=_ann(read_only=True, idempotent=True),
 )(list_impl)
@@ -455,7 +464,8 @@ server.tool(
         "open_questions, tokens, premises (string or list of premise "
         "ids), confidence, claims (list of claim dicts or strict-format "
         "strings), trigger (dict with when/then lists, or when:/then: "
-        "strings). Unanswered sections stay as guidance; a draft "
+        "strings), evidence_grade (only 'claimed', for an untested guess; "
+        "Proven is derived, Observed is the default). Unanswered sections stay as guidance; a draft "
         "with empty required sections is written but reported invalid "
         "with the missing sections named. Nothing is invented — answers "
         "go in verbatim."

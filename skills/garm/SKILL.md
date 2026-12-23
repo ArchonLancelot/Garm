@@ -27,6 +27,12 @@ not a broken install. Your first autopsy creates it.
      situation and theirs is the work.
    - `UNCOVERED` — no record. Proceed, and file the outcome either way if
      it teaches something.
+   The verdict line and each hit also carry an evidence grade:
+   `Proven` (earned — a verified claim, or the dossier already prevented
+   a repeat), `Observed` (a real autopsy, not yet re-verified), or
+   `Claimed` (the author marked it an untested guess). Weigh a Claimed
+   dossier as a hypothesis, not a lesson. The gate does not soften for
+   it: a Claimed COVERED still blocks.
 2. **After a real failure, file the autopsy while the evidence is fresh.**
    `garm autopsy` walks the questions; `--answers FILE.json --yes` is the
    non-interactive form. Answer keys include `task`, `agent`,
@@ -36,6 +42,10 @@ not a broken install. Your first autopsy creates it.
    - claims are `kind | statement | status | evidence`, kind one of
      `constraint`, `premise`, `rule`, `fact`; status one of `verified`,
      `open`, `refuted`
+   - filing a guess you have not tested? Add `"evidence_grade": "claimed"`
+     to the answers. That is the only grade you may declare — Proven is
+     earned by a verified claim or a confirmed fix, Observed is the
+     default. Never try to declare Proven; validation rejects it.
    The draft still has placeholder sections (failure signature, blocking
    constraint, what retrieval would have changed, confidence). Fill every
    one honestly, then `garm validate FILE` and `garm index --dir dossiers`.

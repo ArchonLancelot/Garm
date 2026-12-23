@@ -36,11 +36,15 @@ Three ways to drive it:
 
 Answer keys for --answers / MCP (values are strings, or lists of strings
 for ``what_was_tried`` and ``premises``):
-  task, agent, failure_class, outcome,
+  task, agent, failure_class, outcome, evidence_grade,
   what_was_tried, root_cause, failure_signature, blocking_constraint,
   challengeable_premises, what_retrieval_would_have_changed,
   open_questions, tokens, premises, confidence,
   claims, trigger
+
+``evidence_grade`` accepts only ``claimed`` — the honest downgrade for
+an untested guess. Proven is derived (verified claim or a confirmed
+fix) and Observed is the default; neither can be declared.
 
 ``claims`` accepts: a list of dicts (``kind``, ``statement``, ``status``,
 ``evidence``, optional ``id``), a list of strings in the strict claim
@@ -284,7 +288,7 @@ def load_record_file(path: str | Path) -> dict:
         raise ValueError(f"record file is not valid JSON: {exc}") from None
     if not isinstance(raw, dict):
         raise ValueError("record file must be a JSON object")
-    known = {q["key"] for q in QUESTIONS} | {"attempts"}
+    known = {q["key"] for q in QUESTIONS} | {"evidence_grade"} | {"attempts"}
     unknown = [k for k in raw if k not in known]
     if unknown:
         raise ValueError(
@@ -598,7 +602,7 @@ def validate_raw_answers(raw: dict) -> dict:
     """
     if not isinstance(raw, dict):
         raise ValueError("answers must be an object of answer keys")
-    known = {q["key"] for q in QUESTIONS}
+    known = {q["key"] for q in QUESTIONS} | {"evidence_grade"}
     unknown = [k for k in raw if k not in known]
     if unknown:
         raise ValueError(
@@ -660,6 +664,13 @@ def validate_raw_answers(raw: dict) -> dict:
         raise ValueError(
             f"outcome {outcome!r} must be one of {D.VALID_OUTCOMES}"
         )
+    grade = raw.get("evidence_grade", "")
+    if grade and str(grade).strip().lower() != "claimed":
+        raise ValueError(
+            f"evidence_grade {grade!r} cannot be declared — the only "
+            f"declarable value is 'claimed' for an untested guess; "
+            f"Proven is earned and Observed is the default"
+        )
     return raw
 
 
@@ -699,6 +710,16 @@ def normalize_answers(raw: dict) -> tuple[dict, dict]:
     frontmatter: dict[str, str] = {}
     sections: dict[str, str] = {}
     for key, value in raw.items():
+        if key == "evidence_grade":
+            # Not an interview question: an optional answers/record key.
+            # Only 'claimed' survives validation; blank means skip.
+            if isinstance(value, str) and value.strip():
+                if value.strip().lower() != "claimed":
+                    raise ValueError(
+                        f"evidence_grade {value!r} cannot be declared — "
+                        f"the only declarable value is 'claimed'")
+                frontmatter["evidence_grade"] = "claimed"
+            continue
         question = by_key.get(key)
         if question is None:
             continue
@@ -821,7 +842,8 @@ def _check_premise_refs(premises_text: str, base_dir: Path) -> list[str]:
 def draft_path_and_text(task: str, agent: str, outcome: str,
                         failure_class: str, sections: dict[str, str],
                         out_dir: str | Path,
-                        created: str | None = None) -> tuple[Path, str]:
+                        created: str | None = None,
+                        evidence_grade: str | None = None) -> tuple[Path, str]:
     """Render a draft and pick its collision-safe path, without writing.
 
     v0.2.11: split out of ``write_draft`` so the non-interactive path
@@ -840,7 +862,7 @@ def draft_path_and_text(task: str, agent: str, outcome: str,
     text = D.render_template(
         task=task, agent=agent, outcome=outcome,
         failure_class=failure_class, created=created, id_=path.stem,
-        sections=sections,
+        sections=sections, evidence_grade=evidence_grade,
     )
     filled = {k.lower() for k in sections}
     text = _strip_unfilled_optionals(text, filled)
@@ -849,14 +871,15 @@ def draft_path_and_text(task: str, agent: str, outcome: str,
 
 def write_draft(task: str, agent: str, outcome: str, failure_class: str,
                 sections: dict[str, str], out_dir: str | Path,
-                created: str | None = None) -> tuple[Path, str]:
+                created: str | None = None,
+                evidence_grade: str | None = None) -> tuple[Path, str]:
     """Render the draft, strip blank optional sections, and write it with
     collision-safe naming (same ``<date>-<slug>`` scheme as ``init``).
     Returns (path, text)."""
     path, text = draft_path_and_text(
         task=task, agent=agent, outcome=outcome,
         failure_class=failure_class, sections=sections,
-        out_dir=out_dir, created=created,
+        out_dir=out_dir, created=created, evidence_grade=evidence_grade,
     )
     path.write_text(text, encoding="utf-8")
     return path, text
@@ -913,7 +936,7 @@ def run_autopsy(raw_answers: dict, base_dir: str | Path,
         path, text = write_draft(
             task=task, agent=agent, outcome=frontmatter["outcome"],
             failure_class=frontmatter["failure_class"], sections=sections,
-            out_dir=base,
+            out_dir=base, evidence_grade=frontmatter.get("evidence_grade"),
         )
         print()
         print("--- draft ---")
@@ -935,6 +958,7 @@ def run_autopsy(raw_answers: dict, base_dir: str | Path,
                 task=task, agent=agent, outcome=frontmatter["outcome"],
                 failure_class=frontmatter["failure_class"],
                 sections=sections, out_dir=base,
+                evidence_grade=frontmatter.get("evidence_grade"),
             )
             print()
             print("--- draft ---")
@@ -945,7 +969,7 @@ def run_autopsy(raw_answers: dict, base_dir: str | Path,
             path, text = write_draft(
                 task=task, agent=agent, outcome=frontmatter["outcome"],
                 failure_class=frontmatter["failure_class"], sections=sections,
-                out_dir=base,
+                out_dir=base, evidence_grade=frontmatter.get("evidence_grade"),
             )
         print(f"draft: {path}")
 

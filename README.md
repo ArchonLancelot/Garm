@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/garm-logo.png" alt="Garm — the hound eating the repeat arrow" width="180"></p>
 
-# Garm — v0.2.21
+# Garm — v0.2.22
 <!-- mcp-name: io.github.ArchonLancelot/garm -->
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/archonlancelot-garm-1o1rhc?v=1c7644f93e4be2c62b05effc3ccd9dd7&variant=verified)](https://m8ven.ai/mcp/archonlancelot-garm-1o1rhc?s=readme) [![ArchonLancelot/Garm MCP server](https://glama.ai/mcp/servers/ArchonLancelot/Garm/badges/score.svg)](https://glama.ai/mcp/servers/ArchonLancelot/Garm) [![Garm MCP on mcprush](https://mcprush.com/badge/garm-mcp/score.svg)](https://mcprush.com/to/garm-mcp?ref=badge)
@@ -94,6 +94,16 @@ the bank was load-bearing.
   `garm confirm <id>` records it and confirmed dossiers rank higher.
   `--insight` records the open-ended counterpart: the dossier *generated
   a new approach*. The bank learns which autopsies earn their keep.
+- **Evidence grades** — every dossier shows how much trust it has
+  earned: **Proven** only when earned (a verified machine-checkable
+  claim, or a confirmed fix — it already prevented a repeat),
+  **Observed** by default (a valid autopsy of a failure that happened),
+  **Claimed** only when the author explicitly marks it an untested
+  guess. The grade is derived at read time, never declared — typing
+  `evidence_grade: proven` is rejected, so the label cannot be minted.
+  A refuted claim caps a dossier below Proven. Grades show in recall,
+  `garm list`, MCP results, and `garm check --approach`; the gate is
+  unchanged (a Claimed COVERED still blocks).
 - **Premises (big routes)** — register the load-bearing claims whole
   families of approaches assume (`garm premise add --statement "..."`).
   Dossiers declare theirs in `## Premises` — at birth via autopsy, or
@@ -204,7 +214,7 @@ Garm is on PyPI as `garm-memory` (plain `garm` there is an unrelated project):
 
 ```bash
 pip install garm-memory
-garm version   # garm 0.2.21
+garm version   # garm 0.2.22
 ```
 
 Or clone and run from the tree — the core is stdlib-only Python ≥ 3.10,

@@ -80,6 +80,7 @@ confirmed_insights: 0
 | `confirmed_insights` | no | non-negative integer, default 0 |
 | `confirm_note_N` | no | one-line description (max 140 chars) of what the Nth confirm was for — makes the track record auditable, not just countable |
 | `origin` | no | free text, default = `agent` (provenance for imported banks) |
+| `evidence_grade` | no | only `claimed` may be declared (untested guess); Proven is derived, Observed is the default — see below |
 
 `outcome: recovered` is for sessions that hit the wall and got past it — the
 autopsy is still worth keeping.
@@ -126,6 +127,33 @@ and `recall` boosts confirmed dossiers (each counter adds up to 5 points,
 capped separately). A dossier with confirmed fixes or insights has earned
 more trust than one with 0; the caps keep one veteran from swamping new
 dossiers forever.
+
+## Evidence grades
+
+Every dossier carries a grade saying how much trust it has earned. The
+grade is **derived at read time, never declared** — an author typing
+`evidence_grade: proven` cannot mint trust (`validate` rejects it, and
+derivation ignores it):
+
+- **Proven** — earned only: the dossier has a machine-checkable claim
+  marked `verified` with a real evidence pointer, or
+  `confirmed_fixes >= 1` (it already prevented a repeat in a later run).
+- **Observed** — the default for a valid dossier. It records a failure
+  that happened; that is what an autopsy is. Old dossiers read as
+  Observed with no format change.
+- **Claimed** — only when the author explicitly marks it an untested
+  guess: `evidence_grade: claimed` in frontmatter (or the
+  `evidence_grade` autopsy answer). The one honest downgrade, opt-in.
+
+A `refuted` claim caps the grade below Proven — part of the autopsy is
+known wrong, so it cannot read as proven even if another claim verified
+or it once helped. Earned evidence supersedes a stale `claimed` marker:
+a hypothesis that later prevented a repeat reads Proven.
+
+The grade shows in recall's verdict line and on each hit, in MCP recall
+and list results, in `garm list`, and in `garm check --approach` output
+naming the blocking dossier. The gate itself is unchanged: a Claimed
+COVERED still blocks.
 
 ## origin
 
@@ -282,6 +310,7 @@ Fields:
 | `failure_class` | frontmatter class, or null for legacy v0.1 dossiers |
 | `confirmed_fixes` | frontmatter counter (0 if absent) |
 | `confirmed_insights` | frontmatter counter (0 if absent) |
+| `evidence_grade` | derived grade: Proven (earned) / Observed (default) / Claimed (author-marked guess) |
 | `origin` | provenance label (defaults to `agent`) |
 | `outcome` | `failed` or `recovered` |
 | `path` | dossier path relative to the indexed directory |

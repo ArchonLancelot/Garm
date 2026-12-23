@@ -3,6 +3,32 @@
 Standing rule: nothing ships untested. Run this whole list before any release
 tag or public push. Check each box only after verifying, not before.
 
+## Evidence grades — v0.2.22 (built 2026-12-23 on v0.2.21 base)
+
+- [x] Derivation: Proven only earned (verified claim with real evidence
+      pointer, or confirmed_fixes >= 1; insights alone do not earn it),
+      Observed default for old/valid dossiers, Claimed only via explicit
+      `evidence_grade: claimed`. Refuted claim caps below Proven; earned
+      evidence supersedes a stale claimed marker.
+- [x] Declared Proven/Observed/bogus rejected by validate, autopsy
+      answers, and render_template; derivation ignores a typed label.
+- [x] Surfaces: recall verdict line + each hit, `garm list` GRADE column,
+      MCP recall/list `evidence_grade`, index entry, `garm check
+      --approach` BLOCKED/THIN lines. Gate unchanged: Claimed COVERED
+      still blocks (exit 1, tested).
+- [x] Tests: 14 new in tests/test_evidence_grades.py. Baseline before
+      changes 294 passed / 1 skipped; after: 308 passed / 1 skipped
+      (mcp extra installed; skip = semantic/fastembed).
+- [x] Stranger path: wheel built, installed into a clean venv with the
+      mcp extra; `garm`, `garm-mcp`, `garm-memory` executables present.
+      Fresh-bank loop run verbatim: autopsy with claimed marker ->
+      recall grade: Claimed -> check --approach BLOCKED (grade: Claimed,
+      exit 1) -> confirm -> recall grade: Proven. Hand-edited
+      `evidence_grade: proven` fails validate with the earned-not-typed
+      message.
+- [ ] Release: bump done; push, tag (Armando), PyPI, registry
+      device-code still ahead. Shipped v0.2.21 has no grades until then.
+
 ## v0.2.18: Codex filing-prompt hook (2026-12-12)
 
 - [x] Mechanics verified against official Codex hooks docs

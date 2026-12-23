@@ -111,6 +111,45 @@ _CLAIM_RE = re.compile(
 )
 _CLAIM_STATUSES = ("verified", "open", "refuted")
 
+# Evidence grades: how much trust a dossier has earned. The grade is
+# DERIVED at read time, never declared — an author typing
+# ``evidence_grade: proven`` must not be able to mint trust (validate
+# rejects it; derivation ignores it). The one declarable value is the
+# honest downgrade: ``evidence_grade: claimed`` marks an untested
+# guess/hypothesis. Everything else defaults to Observed (a valid
+# dossier records a failure that happened). Proven is earned only by
+# a verified machine-checkable claim with a real evidence pointer, or
+# by confirmed_fixes >= 1 (the dossier already prevented a repeat).
+# A refuted claim caps the grade below Proven: part of the autopsy is
+# known wrong, so it cannot read as proven even if another claim
+# verified or it once helped.
+EVIDENCE_GRADES = ("Proven", "Observed", "Claimed")
+
+
+def evidence_grade(frontmatter: dict, claims: list[dict] | None = None) -> str:
+    """Derive a dossier's evidence grade: Proven / Observed / Claimed.
+
+    ``claims`` is the parsed machine-checkable layer (see
+    ``machine_layer``); absent means no claims. Earned evidence
+    supersedes an explicit ``claimed`` marker — a hypothesis that
+    later prevented a repeat, or gained a verified claim, is Proven
+    now, and the stale marker must not keep it labelled a guess.
+    """
+    claims = claims or []
+    refuted = any(c.get("status") == "refuted" for c in claims)
+    verified = any(
+        c.get("status") == "verified"
+        and str(c.get("evidence", "")).strip().lower() not in ("", "none")
+        for c in claims
+    )
+    earned = verified or _confirmed_fixes_of(frontmatter) >= 1
+    if earned and not refuted:
+        return "Proven"
+    declared = str(frontmatter.get("evidence_grade", "")).strip().lower()
+    if declared == "claimed":
+        return "Claimed"
+    return "Observed"
+
 
 def machine_layer(sections: dict[str, str]) -> dict:
     """Return the machine-checkable layer for a dossier's sections.
@@ -320,6 +359,19 @@ def validate_dossier(path: str | Path) -> list[str]:
                     f"non-negative integer"
                 )
 
+    # Evidence grade: only the honest downgrade may be declared.
+    # Proven is derived (verified claim / confirmed fix) and Observed
+    # is the default, so declaring either is an error — otherwise the
+    # label could be typed instead of earned and would mean nothing.
+    declared_grade = frontmatter.get("evidence_grade", "").strip().lower()
+    if declared_grade and declared_grade != "claimed":
+        errors.append(
+            f"frontmatter: evidence_grade {frontmatter.get('evidence_grade')!r} "
+            f"cannot be declared — Proven is earned (verified claim or "
+            f"confirmed_fixes >= 1), Observed is the default; the only "
+            f"declarable value is 'claimed' for an untested guess"
+        )
+
     dossier_id = frontmatter.get("id", "")
     if dossier_id and not _ID_RE.match(dossier_id):
         errors.append(
@@ -477,6 +529,7 @@ def render_template(
     created: str | None = None,
     id_: str | None = None,
     sections: dict[str, str] | None = None,
+    evidence_grade: str | None = None,
 ) -> str:
     """Render a dossier. ``sections`` maps lowercase titles to content; any
     section not given gets a short guidance line (a scaffold, not a dossier).
@@ -490,6 +543,16 @@ def render_template(
             f"failure_class {failure_class!r} must be one of "
             f"{VALID_FAILURE_CLASSES}"
         )
+    # Only the honest downgrade may be written into a dossier; Proven
+    # is derived and Observed is the default (see evidence_grade()).
+    if evidence_grade is not None:
+        evidence_grade = str(evidence_grade).strip().lower()
+        if evidence_grade != "claimed":
+            raise ValueError(
+                f"evidence_grade {evidence_grade!r} cannot be declared — "
+                f"the only declarable value is 'claimed' for an untested "
+                f"guess; Proven is earned and Observed is the default"
+            )
     created = created or date.today().isoformat()
     id_ = id_ or f"{created}-{slugify(task)}"
     clean_task = " ".join(task.replace('"', "'").split())
@@ -505,6 +568,10 @@ def render_template(
         f"failure_class: {failure_class}",
         "confirmed_fixes: 0",
         "confirmed_insights: 0",
+    ]
+    if evidence_grade:
+        lines.append("evidence_grade: claimed")
+    lines += [
         "---",
         "",
         f"# Failure dossier: {clean_task}",
@@ -614,6 +681,10 @@ def build_index_entry(dossier_path: Path, base_dir: Path,
         "failure_class": fm.get("failure_class") or None,
         "confirmed_fixes": _confirmed_fixes_of(fm),
         "confirmed_insights": _confirmed_insights_of(fm),
+        # Derived at index/read time, never stored in the dossier:
+        # Proven is earned, Observed is the default, Claimed is the
+        # author's explicit untested-guess marker.
+        "evidence_grade": evidence_grade(fm, layer["claims"]),
         "origin": _origin_of(fm),
         "outcome": fm["outcome"],
         "path": str(dossier_path.relative_to(base_dir)),

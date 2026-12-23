@@ -537,6 +537,7 @@ def cmd_recall(args: argparse.Namespace) -> int:
     verdict_line = (
         f"verdict: {verdict} (best: {verdict_best:.2f}, "
         f"top: {verdict_top['id'] if verdict_top else '-'}, "
+        f"grade: {verdict_top.get('evidence_grade', '-') if verdict_top else '-'}, "
         f"margin: {verdict_margin:.2f}, matched: {verdict_terms_s})")
     if scored and not shown:
         # v0.2.12: below threshold is no longer silence on stdout —
@@ -590,7 +591,9 @@ def cmd_recall(args: argparse.Namespace) -> int:
         _, cpair = RU.concept_match(query_keys, entry)
         concept_col = f" concept:{cpair}" if concept_b > 0 else ""
         print(f"{total:6.2f} | {entry['id']} | {entry['task']} "
-              f"[{entry['path']}] (from:{origin} sig:{sig_n:.2f} task:{task_n:.2f}"
+              f"[{entry['path']}] (from:{origin} "
+              f"grade:{entry.get('evidence_grade', 'Observed')} "
+              f"sig:{sig_n:.2f} task:{task_n:.2f}"
               f" body:{body_n:.2f}{sem_col} "
               f"fix:{fixes} insight:{insights}{concept_col} matched: {matched}){dead_mark}{tag}")
     # v0.2.11: append the top hit's actionable section — the CLI reader
@@ -798,13 +801,15 @@ def cmd_list(args: argparse.Namespace) -> int:
     for md in sorted(base.rglob("*.md")):
         if D.validate_dossier(md):
             continue
-        fm = D.read_dossier(md)["frontmatter"]  # validated above; cannot fail
+        parsed = D.read_dossier(md)  # validated above; cannot fail
+        fm = parsed["frontmatter"]
         rows.append((
             fm["id"],
             D._origin_of(fm),
             fm.get("failure_class") or "-",
             D._confirmed_fixes_of(fm),
             D._confirmed_insights_of(fm),
+            D.evidence_grade(fm, D.machine_layer(parsed["sections"])["claims"]),
             fm["outcome"],
             fm["task"],
         ))
@@ -816,12 +821,13 @@ def cmd_list(args: argparse.Namespace) -> int:
     # into indistinguishability; ids run to 61 chars (date + 50-char
     # slug), so both columns get room.
     print(f"{'ID':64} {'ORIGIN':18} {'CLASS':15} {'FIX':4} {'INS':4} "
-          f"{'OUTCOME':9} TASK")
-    for dossier_id, origin, failure_class, fixes, insights, outcome, task in rows:
+          f"{'GRADE':9} {'OUTCOME':9} TASK")
+    for (dossier_id, origin, failure_class, fixes, insights, grade,
+         outcome, task) in rows:
         task_short = task if len(task) <= 80 else task[:77] + "..."
         print(f"{dossier_id[:64]:64} {origin[:18]:18} "
               f"{failure_class[:15]:15} {fixes:<4} {insights:<4} "
-              f"{outcome:9} {task_short}")
+              f"{grade:9} {outcome:9} {task_short}")
     return 0
 
 

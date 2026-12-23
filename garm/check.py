@@ -99,10 +99,14 @@ def _check_approach(args, base: Path) -> int:
     ranked = sorted(((scores[e["id"]][0], e) for e in live), key=lambda s: -s[0])
     verdict, top, best, margin, terms = RU.coverage_verdict(query, ranked, args.min_score)
     if verdict == "COVERED" and top:
-        print(f"BLOCKED: approach is COVERED by dossier {top['id']} ({top.get('path','')}) — known dead end, read it before retrying")
+        print(f"BLOCKED: approach is COVERED by dossier {top['id']} "
+              f"(grade: {top.get('evidence_grade', 'Observed')}, "
+              f"{top.get('path','')}) — known dead end, read it before retrying")
         return 1
     if verdict == "THIN" and top:
-        print(f"warning: approach is THIN, closest dossier {top['id']} ({top.get('path','')})")
+        print(f"warning: approach is THIN, closest dossier {top['id']} "
+              f"(grade: {top.get('evidence_grade', 'Observed')}, "
+              f"{top.get('path','')})")
     else:
         print("garm check: approach UNCOVERED, no known dead end")
     return 0
