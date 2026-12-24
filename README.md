@@ -282,13 +282,26 @@ Full details, including Codex CLI: [mcp_server/README.md](mcp_server/README.md).
 
 The hook runs `garm recall` before every prompt and injects matching
 autopsies automatically — the agent never has to remember to ask.
-Try it for one session:
+Install it from this repo's plugin marketplace:
+
+```bash
+pip install garm-memory
+claude plugin marketplace add ArchonLancelot/Garm
+claude plugin install garm@archonlancelot
+```
+
+Both steps matter: the plugin is the hooks and the `/garm:autopsy`
+command, but the engine is still the `garm` CLI from PyPI. Without
+`pip install garm-memory` (or `GARM_HOME` pointing at a checkout), the
+hooks degrade to silence.
+
+Or try it for one session from a local checkout:
 
 ```bash
 claude --plugin-dir /path/to/Garm/plugins/garm
 ```
 
-Persistent install and configuration: [plugins/garm/README.md](plugins/garm/README.md).
+Configuration: [plugins/garm/README.md](plugins/garm/README.md).
 
 ## Quickstart
 

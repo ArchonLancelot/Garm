@@ -24,12 +24,19 @@ run. A hook that errors degrades to silence — it never breaks the session.
 ## Install
 
 ```bash
-# one run, to try it:
-claude --plugin-dir /path/to/garm-repo/plugins/garm
+# persistent install, from the repo's plugin marketplace:
+pip install garm-memory
+claude plugin marketplace add ArchonLancelot/Garm
+claude plugin install garm@archonlancelot
 
-# persistent: see `claude plugin --help` for installing a local plugin
-# (or wait for the marketplace listing once the repo is public)
+# or one run from a local checkout, to try it:
+claude --plugin-dir /path/to/garm-repo/plugins/garm
 ```
+
+Both marketplace steps matter: the plugin is the hooks and the
+`/garm:autopsy` command, but the engine is still the `garm` CLI from
+PyPI. Marketplace install alone, without `pip install garm-memory`
+(or `GARM_HOME` set below), degrades to silence.
 
 The hook needs to find two things:
 

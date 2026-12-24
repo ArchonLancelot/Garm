@@ -1,0 +1,12 @@
+{
+  "name": "archonlancelot",
+  "description": "Plugins by ArchonLancelot",
+  "owner": { "name": "ArchonLancelot" },
+  "plugins": [
+    {
+      "name": "garm",
+      "source": "./plugins/garm",
+      "description": "Failure memory for Claude Code: recalls past failure autopsies before each prompt, prompts for a new one after uncovered failures, /garm:autopsy files it. Local-only, no model calls."
+    }
+  ]
+}
