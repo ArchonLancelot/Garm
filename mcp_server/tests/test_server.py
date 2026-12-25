@@ -77,6 +77,19 @@ class ServerRegistrationTest(unittest.TestCase):
         for t in asyncio.run(S.server.list_tools()):
             self.assertTrue(t.description, f"{t.name} has no description")
 
+    def test_every_parameter_described_with_example(self):
+        # VerifyMCP 2026-12-22: Schema Quality flagged 0% of parameters
+        # described. Every parameter now carries a description and an
+        # example in the advertised schema; keep it that way.
+        for t in asyncio.run(S.server.list_tools()):
+            props = t.input_schema.get("properties", {})
+            self.assertTrue(props, f"{t.name} has no parameters")
+            for name, schema in props.items():
+                self.assertTrue(schema.get("description"),
+                                f"{t.name}.{name} has no description")
+                self.assertTrue(schema.get("examples"),
+                                f"{t.name}.{name} has no example")
+
 
 @unittest.skipUnless(MCP_AVAILABLE, "mcp package not installed")
 class ServerAnnotationsTest(unittest.TestCase):

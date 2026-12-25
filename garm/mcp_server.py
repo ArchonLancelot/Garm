@@ -25,9 +25,11 @@ import argparse
 import json
 import os
 from pathlib import Path
+from typing import Annotated
 
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from . import autopsy as AU
 from . import dossier as D
@@ -36,6 +38,34 @@ from . import retrieval as RU
 from . import semantic as SEM
 
 server = MCPServer("garm")
+
+# Parameter descriptions: these land in each tool's input schema, so an
+# agent (or a schema grader) sees what every argument means without
+# having to mine the tool description prose.
+TaskParam = Annotated[str, Field(
+    description="What you are about to attempt, in plain words.",
+    examples=["prove the bound for the extremal case"])]
+AgentParam = Annotated[str, Field(
+    description="Name of the agent or model that hit the failure.",
+    examples=["claude-code"])]
+FailureClassParam = Annotated[str, Field(
+    description=("One of: knowledge-gap, reasoning-error, "
+                 "execution-slip, tool-misuse, misread-task."),
+    examples=["reasoning-error"])]
+OutcomeParam = Annotated[str, Field(
+    description="failed (default) or recovered.",
+    examples=["failed"])]
+DirParam = Annotated[str | None, Field(
+    description=("Dossier bank directory. Omit to use GARM_DIR, "
+                 "else ./dossiers."),
+    examples=["dossiers"])]
+DossierIdParam = Annotated[str, Field(
+    description="Dossier id, as returned by garm_init/garm_list.",
+    examples=["2026-12-25-extremal-bound"])]
+PremiseIdParam = Annotated[str, Field(
+    description="Premise id, as returned by garm_premise_add/list.",
+    examples=["premise-c7-biplanar"])]
+
 
 
 def _ann(read_only: bool, destructive: bool = False,
@@ -67,11 +97,26 @@ def _require_bank(d: str | None) -> Path:
     return base
 
 
-def recall_impl(task: str, top: int = 3,
-                failure_class: str | None = None,
-                include_dead: bool = False,
-                semantic: bool = False,
-                dir: str | None = None) -> str:
+def recall_impl(task: TaskParam,
+                top: Annotated[int, Field(
+                    description="Max dossiers to return (min 1).",
+                    examples=[3])] = 3,
+                failure_class: Annotated[str | None, Field(
+                    description=("Only dossiers of this class: "
+                                 "knowledge-gap, reasoning-error, "
+                                 "execution-slip, tool-misuse, "
+                                 "misread-task. Omit for all."),
+                    examples=["reasoning-error"])] = None,
+                include_dead: Annotated[bool, Field(
+                    description=("Also return dossiers resting on a "
+                                 "killed premise, marked premise_dead."),
+                    examples=[False])] = False,
+                semantic: Annotated[bool, Field(
+                    description=("Opt-in meaning lane (embeddings); "
+                                 "needs fastembed + warmup, hard "
+                                 "error otherwise."),
+                    examples=[False])] = False,
+                dir: DirParam = None) -> str:
     """Rank failure dossiers for a task description.
 
     Dead routes (dossiers resting on a killed premise) are excluded unless
@@ -154,9 +199,10 @@ def recall_impl(task: str, top: int = 3,
     return json.dumps(scored[:max(1, top)], indent=2)
 
 
-def init_impl(task: str, agent: str, failure_class: str,
-              outcome: str = "failed",
-              dir: str | None = None) -> dict:
+def init_impl(task: TaskParam, agent: AgentParam,
+              failure_class: FailureClassParam,
+              outcome: OutcomeParam = "failed",
+              dir: DirParam = None) -> dict:
     """Scaffold a new dossier file in the bank."""
     base = _bank(dir)
     try:
@@ -174,15 +220,24 @@ def init_impl(task: str, agent: str, failure_class: str,
     }
 
 
-def validate_impl(path: str) -> dict:
+def validate_impl(path: Annotated[str, Field(
+        description="Path to the dossier .md file to validate.",
+        examples=["dossiers/2026-12-25-extremal-bound.md"])]) -> dict:
     """Validate a dossier file. Returns {"valid", "errors"}."""
     errors = D.validate_dossier(path)
     return {"path": path, "valid": not errors, "errors": errors}
 
 
-def confirm_impl(id: str, insight: bool = False,
-                 dir: str | None = None,
-                 note: str | None = None) -> dict:
+def confirm_impl(id: DossierIdParam,
+                 insight: Annotated[bool, Field(
+                     description=("True when the dossier sparked a new "
+                                  "idea rather than a verifiable fix."),
+                     examples=[False])] = False,
+                 dir: DirParam = None,
+                 note: Annotated[str | None, Field(
+                     description=("One line on what the fix was, "
+                                  "max 140 chars, stored for audit."),
+                     examples=["checked premise before retrying"])] = None) -> dict:
     """Confirm a dossier: bump confirmed_fixes (or insights) and re-index.
 
     note is optional: a one-line description of what the fix was (max 140
@@ -199,7 +254,7 @@ def confirm_impl(id: str, insight: bool = False,
             "indexed": n, "skipped_invalid": skipped, "path": str(path)}
 
 
-def list_impl(dir: str | None = None) -> str:
+def list_impl(dir: DirParam = None) -> str:
     """List all valid dossiers in the bank.
 
     Returns a JSON array (as text) of dossier summary objects.
@@ -226,8 +281,13 @@ def list_impl(dir: str | None = None) -> str:
     return json.dumps(rows, indent=2)
 
 
-def premise_add_impl(statement: str, depends_on: list[str] | None = None,
-                     dir: str | None = None) -> dict:
+def premise_add_impl(statement: Annotated[str, Field(
+        description="The load-bearing claim approaches assume.",
+        examples=["C7[K4] is biplanar"])],
+        depends_on: Annotated[list[str] | None, Field(
+            description="Parent premise ids this one rests on.",
+            examples=[["premise-parent"]])] = None,
+        dir: DirParam = None) -> dict:
     """Register a load-bearing premise the bank's approaches rest on.
 
     depends_on names parent premise ids it assumes hold (the big routes
@@ -243,8 +303,16 @@ def premise_add_impl(statement: str, depends_on: list[str] | None = None,
             "depends_on": depends_on or []}
 
 
-def premise_kill_impl(id: str, by: str, dir: str | None = None,
-                      evidence: str | None = None) -> dict:
+def premise_kill_impl(id: PremiseIdParam,
+                      by: Annotated[str, Field(
+                          description=("Dossier id (must exist in bank) "
+                                       "or note that killed it."),
+                          examples=["2026-12-25-counterexample"])],
+                      dir: DirParam = None,
+                      evidence: Annotated[str | None, Field(
+                          description=("proof, our-tests, or "
+                                       "outside-work."),
+                          examples=["our-tests"])] = None) -> dict:
     """Kill a premise: everything resting on it (transitively) dies.
 
     evidence is how strong the evidence was: "proof", "our-tests", or
@@ -263,7 +331,11 @@ def premise_kill_impl(id: str, by: str, dir: str | None = None,
             "indexed": n, "skipped_invalid": skipped}
 
 
-def premise_reopen_impl(id: str, by: str, dir: str | None = None) -> dict:
+def premise_reopen_impl(id: PremiseIdParam,
+                        by: Annotated[str, Field(
+                            description="Who/what is reopening it.",
+                            examples=["2026-12-25-recheck"])],
+                        dir: DirParam = None) -> dict:
     """Reopen a killed premise: it and its inherited kills come back.
 
     Only premises that died solely because of this kill (marked
@@ -282,17 +354,26 @@ def premise_reopen_impl(id: str, by: str, dir: str | None = None) -> dict:
             "indexed": n, "skipped_invalid": skipped}
 
 
-def premise_list_impl(dir: str | None = None) -> str:
+def premise_list_impl(dir: DirParam = None) -> str:
     """List registered premises as a JSON array: id, statement, deps,
     status, killer, and computed dead flag."""
     base = _require_bank(dir)
     return json.dumps(PR.list_premises(base), indent=2)
 
 
-def autopsy_impl(task: str, agent: str, failure_class: str,
-                 outcome: str = "failed",
-                 answers: dict | None = None,
-                 dir: str | None = None) -> dict:
+def autopsy_impl(task: TaskParam, agent: AgentParam,
+                 failure_class: FailureClassParam,
+                 outcome: OutcomeParam = "failed",
+                 answers: Annotated[dict | None, Field(
+                     description=("Interview answers by key: root_cause, "
+                                  "failure_signature, blocking_constraint, "
+                                  "what_was_tried, challengeable_premises, "
+                                  "what_retrieval_would_have_changed, "
+                                  "open_questions, tokens, premises, "
+                                  "confidence, claims, trigger, "
+                                  "evidence_grade (only 'claimed')."),
+                     examples=[{"root_cause": "assumed the bound held"}])] = None,
+                 dir: DirParam = None) -> dict:
     """Assisted autopsy drafting: turn answers into a dossier draft.
 
     ``answers`` maps answer keys to text (lists of strings allowed for
